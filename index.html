@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='2.9';
+const VERSION='3.0';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -381,7 +381,7 @@ function pHome(){
   }));
   // planlar
   const plans=S.plans.filter(p=>!p.done).sort((a,b)=>(a.tarih+(a.saat||'')).localeCompare(b.tarih+(b.saat||'')));
-  const planRow=(p,cls,lab)=>`<div class="card ${cls} item"><div class="grow" data-act="go" data-p="patient" data-id="${p.patientId}"><b>${esc(pname(patient(p.patientId)))}</b> <span class="badge ${cls==='danger'?'red':''}">${lab}</span><div class="muted">${fd(p.tarih)} ${esc(p.saat||'')} · ${esc(p.islem||'')}</div></div><button class="btn sm" data-act="planDo" data-id="${p.id}">Ziyaret yaptım</button></div>`;
+  const planRow=(p,cls,lab)=>`<div class="card ${cls} item"><div class="grow" data-act="go" data-p="patient" data-id="${p.patientId}"><b>${esc(pname(patient(p.patientId)))}</b> <span class="badge ${cls==='danger'?'red':''}">${lab}</span><div class="muted">${fd(p.tarih)} ${esc(p.saat||'')} · ${esc(p.islem||'')}</div>${p.draft?`<div class="muted">📝 ${esc(draftSum(p))}</div>`:''}</div>${planBtns(p)}</div>`;
   h+=section('⚠️ Yapılmamış planlar',plans.filter(p=>p.tarih<t).map(p=>planRow(p,'danger',dayDiff(p.tarih,t)+' gün geçti')));
   h+=section('📅 Bugünün planları',plans.filter(p=>p.tarih===t).map(p=>planRow(p,'alert','bugün')));
   h+=section('🗓 Önümüzdeki 7 gün',plans.filter(p=>p.tarih>t&&p.tarih<=addDays(t,7)).map(p=>planRow(p,'','+'+dayDiff(t,p.tarih)+' gün')));
@@ -451,7 +451,7 @@ function pPatient(){
     h+=cl.map(c=>`<div class="card danger item"><div class="grow"><b>📞 Hastayı ara</b><div class="muted">${fd(c.tarih)}${c.neden?' · '+esc(c.neden):''}</div></div><button class="btn sm grn" data-act="callDone" data-id="${c.id}">Arandı</button></div>`).join('');
     const dc=S.calls.filter(c=>c.patientId===p.id&&c.done&&!c.visitId).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
     h+=dc.map(c=>`<div class="card"><b>📞 ${fd(c.doneAt)} arandı</b><div class="muted">${esc(c.not||'')}</div></div>`).join('');
-    h+=pl.length?pl.map(x=>`<div class="card item"><div class="grow" data-act="planEdit" data-id="${x.id}"><b>${fd(x.tarih)} ${esc(x.saat||'')}</b> ${x.done?'<span class="badge grn">yapıldı</span>':''}<div class="muted">${esc(x.islem||'')}</div></div>${x.done?'':`<button class="btn sm" data-act="planDo" data-id="${x.id}">Ziyaret yaptım</button>`}</div>`).join(''):'<div class="empty">Planlanan işlem yok</div>';
+    h+=pl.length?pl.map(x=>`<div class="card item"><div class="grow" data-act="planEdit" data-id="${x.id}"><b>${fd(x.tarih)} ${esc(x.saat||'')}</b> ${x.done?'<span class="badge grn">yapıldı</span>':''}<div class="muted">${esc(x.islem||'')}</div></div>${x.draft&&!x.done?`<div class="muted">📝 ${esc(draftSum(x))}</div>`:''}</div>${x.done?'':planBtns(x)}</div>`).join(''):'<div class="empty">Planlanan işlem yok</div>';
   }
   if(P.tab==='files'){
     const fl=S.files.filter(f=>f.patientId===p.id).sort((a,b)=>b.tarih.localeCompare(a.tarih));
@@ -471,6 +471,23 @@ function newV(pid,o){
   o=o||{};VQ='';
   return {patientId:pid,tarih:o.tarih||today(),saat:o.saat||nowTime(),kim:'ben',hizmetler:[],svcN:{},elle:false,items:[],tests:[],hizmetBedeli:'',ucret:'',odenen:'',ucretAuto:true,odenenAuto:true,hemsireUcret:'',labOdendi:true,sikayet:'',olcum:'',kontrol:'',not:o.not||'',planId:o.planId||null,hesap:defHesap(),cur:'TRY'};
 }
+// Plan taslağı: plan yaparken doldurulan ziyaret içeriği. Depoya/borca dokunmaz; "Gerçekleşti" deyince ziyaret olur.
+function draftToV(pl){
+  const d=JSON.parse(JSON.stringify(pl.draft||{}));
+  const x=Object.assign(newV(pl.patientId,{tarih:pl.tarih,saat:pl.saat||nowTime()}),d);
+  x.patientId=pl.patientId;x.tarih=pl.tarih;x.saat=pl.saat||x.saat||nowTime();delete x.id;delete x.planEdit;x.planId=null;
+  x.items=(x.items||[]).map(i=>{const st=S.stock.find(z=>z.id===i.id);return st?Object.assign(i,{ad:st.ad,tip:st.tip,birim:num(st.birim)}):i;});
+  x.tests=(x.tests||[]).map(t=>{const z=S.tests.find(q=>q.id===t.id);return z?testSnap(z):t;});
+  x.hesap=defHesap();
+  const keep=V;V=x;
+  if(V.ucretAuto)V.ucret=autoUcret();
+  if(V.odenenAuto!==false){V.odenen=V.ucret;if(V.cur&&V.cur!=='TRY')V.dodenen=V.ducret;}
+  V=keep;return x;
+}
+const planBtns=p=>p.draft
+  ?`<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="btn sm grn" data-act="planDone" data-id="${p.id}">✅ Gerçekleşti</button><button class="btn sm gray" data-act="planDo" data-id="${p.id}">Değiştirerek</button><button class="btn sm gray" data-act="planFill" data-id="${p.id}">📝 İçerik</button></div>`
+  :`<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="btn sm" data-act="planDo" data-id="${p.id}">Ziyaret yaptım</button><button class="btn sm gray" data-act="planFill" data-id="${p.id}">📝 İçerik doldur</button></div>`;
+const draftSum=pl=>{const d=pl.draft||{};const sv=(d.hizmetler||[]).map(id=>(S.services.find(s=>s.id===id)||{}).ad).filter(Boolean);const it=(d.items||[]).map(i=>i.ad);return [sv.join(', '),it.length?it.join(', '):'',(d.tests||[]).length?(d.tests.length+' test'):''].filter(Boolean).join(' · ');};
 function labActive(){return V.hizmetler.some(id=>{const s=S.services.find(x=>x.id===id);return s&&s.tip==='lab';});}
 function serumActive(){return V.hizmetler.some(id=>{const s=S.services.find(x=>x.id===id);return s&&s.tip==='serum';});}
 function autoUcret(){
@@ -482,7 +499,8 @@ function autoUcret(){
 function chip(on,act,id,label,sub){return `<button class="chip ${on?'on':''}" data-act="${act}" data-id="${id}">${esc(label)}${sub!=null?`<small>${sub}</small>`:''}</button>`;}
 function pVisit(){
   const p=patient(V.patientId),nurse=V.kim!=='ben';
-  let h=`<div class="card"><b>${esc(pname(p))}</b>
+  let h=V.planEdit?`<div class="note">📅 <b>Plan içeriği dolduruyorsun.</b> Kaydedince depodan bir şey düşmez, ücret ya da borç yazılmaz. Plan günü <b>"Gerçekleşti"</b> deyince bu içerikle ziyaret kaydı oluşur; ödenen tutarı o zaman yazarsın.</div>`:'';
+  h+=`<div class="card"><b>${esc(pname(p))}</b>
   <div class="row"><label>Tarih<input type="date" data-v="tarih" value="${esc(V.tarih)}"></label><label>Saat<input type="time" data-v="saat" value="${esc(V.saat)}"></label></div>
   <label>Kim yaptı?<select data-v="kim"><option value="ben">Ben</option>${S.nurses.map(n=>`<option value="${n.id}" ${V.kim===n.id?'selected':''}>${esc(n.ad)}</option>`).join('')}${nurse&&!S.nurses.some(n=>n.id===V.kim)?`<option value="${esc(V.kim)}" selected>${esc(V.kimAd||'Hemşire')}</option>`:''}</select></label>
   ${nurse?'<div class="note">Hemşire gidiyor: ilaç/malzeme <b>depodan düşmez</b> ve maliyete eklenmez. Maliyet sadece hemşireye verdiğin ücrettir.</div>':''}</div>`;
@@ -511,18 +529,18 @@ function pVisit(){
   const vc=V.cur||'TRY',vs_=CUR[vc].s;
   h+=`<h2>Ücret</h2><div class="card"><div class="seg">${Object.keys(CUR).map(c=>`<button class="${vc===c?'on':''}" data-act="v-cur" data-c="${c}">${CUR[c].s} ${CUR[c].ad}</button>`).join('')}</div>
   ${vc==='TRY'?`<label>Alınan ücret (TL)<input id="v_ucret" data-v="ucret" inputmode="decimal" value="${esc(ns(V.ucret))}"></label>
-  <label>Ödenen (TL)<input id="v_odenen" data-v="odenen" inputmode="decimal" value="${esc(ns(V.odenen))}"></label>`:`
+  ${V.planEdit?'':`<label>Ödenen (TL)<input id="v_odenen" data-v="odenen" inputmode="decimal" value="${esc(ns(V.odenen))}"></label>`}`:`
   <label>Alınan ücret (${vs_})<input id="v_ducret" data-v="ducret" inputmode="decimal" value="${esc(ns(V.ducret))}"></label>
-  <label>Ödenen (${vs_})<input id="v_dodenen" data-v="dodenen" inputmode="decimal" value="${esc(ns(V.dodenen))}"></label>
+  ${V.planEdit?'':`<label>Ödenen (${vs_})<input id="v_dodenen" data-v="dodenen" inputmode="decimal" value="${esc(ns(V.dodenen))}"></label>`}
   <label>Kur: 1 ${vs_} = kaç TL?<input id="v_kur" data-v="kur" inputmode="decimal" value="${esc(ns(V.kur))}"></label>
   <div class="muted" style="margin-top:4px">${kurInfo(vc)}</div><button class="btn sm gray" style="margin-top:6px" data-act="kurFetch">🔄 Güncel kuru internetten çek</button>
   <div class="note" id="v_tl" style="margin-bottom:0">${V.kur?`TL karşılığı: alınan <b>${money(V.ucret)}</b> · ödenen <b>${money(V.odenen)}</b>`:'Kuru yaz veya internetten çek.'}</div>`}
-  <label>Ödeme nereye geldi?<select data-v="hesap">${S.accounts.filter(a=>a.tip!=='kisisel'||a.id===V.hesap).map(a=>`<option value="${a.id}" ${a.id===V.hesap?'selected':''}>${esc(accLabel(a))}</option>`).join('')}</select></label>
+  ${V.planEdit?'':`<label>Ödeme nereye geldi?<select data-v="hesap">`}${S.accounts.filter(a=>a.tip!=='kisisel'||a.id===V.hesap).map(a=>`<option value="${a.id}" ${a.id===V.hesap?'selected':''}>${esc(accLabel(a))}</option>`).join('')}${V.planEdit?'':'</select></label>'}
   ${nurse?`<label>Hemşireye verdiğim ücret (TL)<input data-v="hemsireUcret" inputmode="decimal" value="${esc(ns(V.hemsireUcret))}"></label>`:''}
   ${V.eski?`<label>Maliyet (TL, eski kayıt)<input data-v="maliyet" inputmode="decimal" value="${esc(ns(V.maliyet))}"></label><div class="note">Not defterinden aktarılmış kayıt: maliyet elle yazılır, depodan düşmez.</div>`:`<label class="chk"><input type="checkbox" data-v="elle" ${V.elle?'checked':''}> Maliyeti elle gir (otomatik hesabı geçersiz kıl)</label>${V.elle?`<label>Maliyet (TL)<input data-v="maliyet" inputmode="decimal" value="${esc(ns(V.maliyet))}"></label><div class="note">Depo düşümü yine de yapılır; sadece bu ziyaretin maliyeti senin yazdığın tutar olur.</div>`:''}`}</div>`;
   h+=`<h2>Notlar</h2><div class="card"><label>Hastanın şikâyeti<input data-v="sikayet" value="${esc(V.sikayet)}"></label><label>Ölçümler (tansiyon, ateş, şeker...)<input data-v="olcum" value="${esc(V.olcum)}"></label><label>Kontrol tarihi (plan olarak eklenir)<input type="date" data-v="kontrol" value="${esc(V.kontrol)}"></label><label>Not<textarea data-v="not" rows="2">${esc(V.not)}</textarea></label></div>`;
-  h+=`<div class="card sum" id="vsum"></div><div class="row"><button class="btn gray" data-act="back">Vazgeç</button><button class="btn" data-act="v-save">Kaydet</button></div>${V.id?'<button class="btn red full" style="margin-top:10px" data-act="v-del">Bu ziyareti sil</button>':''}`;
-  return {t:V.id?'Ziyareti düzenle':'Yeni ziyaret',back:1,h};
+  h+=`<div class="card sum" id="vsum"></div><div class="row"><button class="btn gray" data-act="back">Vazgeç</button><button class="btn" data-act="v-save">${V.planEdit?'Planı kaydet':'Kaydet'}</button></div>${V.id?'<button class="btn red full" style="margin-top:10px" data-act="v-del">Bu ziyareti sil</button>':''}`;
+  return {t:V.planEdit?'Plan içeriği':V.id?'Ziyareti düzenle':'Yeni ziyaret',back:1,h};
 }
 function vtList(){
   if(!VQ.trim())return '';
@@ -2276,6 +2294,13 @@ const A={
   },
   'v-save':()=>{
     if(!V.tarih){toast('Tarih seçmelisin');return;}
+    if(V.planEdit){
+      const pl=S.plans.find(x=>x.id===V.planEdit);if(!pl){toast('Plan bulunamadı');return;}
+      const d=JSON.parse(JSON.stringify(V));['planEdit','planId','id','patientId','tarih','saat','odenen','dodenen','hesap'].forEach(k=>delete d[k]);
+      pl.draft=d;pl.tarih=V.tarih;pl.saat=V.saat;
+      if(!pl.islem)pl.islem=V.hizmetler.map(id=>(S.services.find(s=>s.id===id)||{}).ad).filter(Boolean).join(', ')||'Ziyaret';
+      save();V=null;A.back();toast('Plan kaydedildi. Plan günü "Gerçekleşti" diyebilirsin');return;
+    }
     if(!V.hizmetler.length&&!confirm('Hiç hizmet seçilmedi. Yine de kaydedilsin mi?'))return;
     const nurse=V.kim!=='ben';
     const hem=S.nurses.find(n=>n.id===V.kim);
@@ -2329,8 +2354,30 @@ const A={
   },
   // planlar
   planNew:d=>{
-    openForm({title:'Yeni plan',fields:[{k:'tarih',label:'Tarih',type:'date',value:addDays(today(),1)},{k:'saat',label:'Saat',type:'time',value:''},{k:'islem',label:'Yapılacak işlem (örn. 5 günlük serum kürü)',value:''}],
-      onSave:v=>{if(!v.tarih||!v.islem){toast('Tarih ve işlem yaz');return false;}S.plans.push({id:uid(),patientId:d.id,tarih:v.tarih,saat:v.saat,islem:v.islem,done:false});save();render(true);}});
+    openForm({title:'Yeni plan',fields:[{k:'tarih',label:'Tarih',type:'date',value:addDays(today(),1)},{k:'saat',label:'Saat',type:'time',value:''},{k:'islem',label:'Yapılacak işlem (örn. 5 günlük serum kürü)',value:''},
+      {k:'doldur',label:'Ziyaret içeriğini (hizmet, ilaç, ücret) şimdi doldurayım mı?',type:'select',options:[['1','Evet, şimdi doldurayım'],['0','Hayır, sadece not']],value:'1'}],
+      note:'İçeriği şimdi doldurursan plan günü tek dokunuşla ("Gerçekleşti") ziyaret kaydı olur. İşlem boş kalırsa seçtiğin hizmetlerin adı yazılır.',
+      onSave:v=>{if(!v.tarih){toast('Tarih seç');return false;}if(v.doldur!=='1'&&!v.islem){toast('İşlem yaz');return false;}
+        const pl={id:uid(),patientId:d.id,tarih:v.tarih,saat:v.saat,islem:v.islem,done:false};S.plans.push(pl);save();
+        if(v.doldur==='1')setTimeout(()=>A.planFill({id:pl.id}),0);else render(true);}});
+  },
+  planFill:d=>{const pl=S.plans.find(x=>x.id===d.id);if(!pl)return;H.push(R);V=pl.draft?draftToV(pl):newV(pl.patientId,{tarih:pl.tarih,saat:pl.saat||''});V.planEdit=pl.id;V.planId=null;R={page:'visit'};render();},
+  planDone:d=>{
+    const pl=S.plans.find(x=>x.id===d.id);if(!pl||!pl.draft){A.planDo(d);return;}
+    const x=draftToV(pl),fc=x.cur&&x.cur!=='TRY',t=today();
+    openForm({title:'Gerçekleşti: '+pname(patient(pl.patientId)),
+      note:`Planladığın gibi kaydedilecek:<br><b>${esc(draftSum(pl)||pl.islem||'')}</b><br>Ücret: <b>${fc?fx(x.ducret,x.cur):money(x.ucret)}</b>. İlaç ve malzeme depodan düşer, fiyatlar bugünkü fiyattır. Farklı bir şey yapıldıysa "Değiştirerek kaydet"i kullan ya da sonra ziyareti düzenle.`,
+      fields:[{k:'tarih',label:'Ziyaret tarihi',type:'date',value:pl.tarih<=t?pl.tarih:t},
+        {k:'odenen',label:'Ödenen ('+(fc?CUR[x.cur].s:'TL')+')',type:'num',value:ns(fc?x.dodenen:x.odenen)},
+        ...(fc?[{k:'kur',label:'Kur: 1 '+CUR[x.cur].s+' = kaç TL?',type:'num',value:ns(x.kur||kurOf(x.cur))}]:[]),
+        {k:'hesap',label:'Ödeme nereye geldi?',type:'select',options:accOpts(false,true),value:defHesap()}],
+      onSave:v=>{
+        if(!v.tarih){toast('Tarih seç');return false;}
+        V=x;V.tarih=v.tarih;V.planId=pl.id;V.hesap=v.hesap;V.odenenAuto=false;
+        if(fc){V.kur=v.kur||V.kur;V.dodenen=v.odenen;V.ucret=round2(num(V.ducret)*num(V.kur));V.odenen=round2(num(V.dodenen)*num(V.kur));}
+        else V.odenen=num(v.odenen);
+        H.push(R);R={page:'visit'};A['v-save']();
+      }});
   },
   planEdit:d=>{
     const p=S.plans.find(x=>x.id===d.id);
@@ -2338,7 +2385,10 @@ const A={
       onDelete:()=>{if(!confirm('Plan silinsin mi?'))return;S.plans=S.plans.filter(x=>x!==p);save();closeModal();render(true);},
       onSave:v=>{if(!v.tarih||!v.islem){toast('Tarih ve işlem yaz');return false;}Object.assign(p,{tarih:v.tarih,saat:v.saat,islem:v.islem});save();render(true);}});
   },
-  planDo:d=>{const p=S.plans.find(x=>x.id===d.id);H.push(R);V=newV(p.patientId,{tarih:p.tarih,saat:p.saat||nowTime(),planId:p.id,not:p.islem?'Plan: '+p.islem:''});R={page:'visit'};render();},
+  planDo:d=>{const p=S.plans.find(x=>x.id===d.id);H.push(R);
+    if(p.draft){V=draftToV(p);V.planId=p.id;if(p.tarih>today())V.tarih=today();}
+    else V=newV(p.patientId,{tarih:p.tarih,saat:p.saat||nowTime(),planId:p.id,not:p.islem?'Plan: '+p.islem:''});
+    R={page:'visit'};render();},
   callDone:d=>{
     const c=S.calls.find(x=>x.id===d.id);
     openForm({title:'Hasta arandı',note:esc(pname(patient(c.patientId)))+' ile görüştün. Durumunu yaz:',fields:[{k:'not',label:'Hastanın durumu',type:'area',value:''}],
