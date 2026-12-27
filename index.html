@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.0';
+const VERSION='3.1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -478,7 +478,7 @@ function draftToV(pl){
   x.patientId=pl.patientId;x.tarih=pl.tarih;x.saat=pl.saat||x.saat||nowTime();delete x.id;delete x.planEdit;x.planId=null;
   x.items=(x.items||[]).map(i=>{const st=S.stock.find(z=>z.id===i.id);return st?Object.assign(i,{ad:st.ad,tip:st.tip,birim:num(st.birim)}):i;});
   x.tests=(x.tests||[]).map(t=>{const z=S.tests.find(q=>q.id===t.id);return z?testSnap(z):t;});
-  x.hesap=defHesap();
+  if(!x.hesap||!accById(x.hesap))x.hesap=defHesap();
   const keep=V;V=x;
   if(V.ucretAuto)V.ucret=autoUcret();
   if(V.odenenAuto!==false){V.odenen=V.ucret;if(V.cur&&V.cur!=='TRY')V.dodenen=V.ducret;}
@@ -499,7 +499,7 @@ function autoUcret(){
 function chip(on,act,id,label,sub){return `<button class="chip ${on?'on':''}" data-act="${act}" data-id="${id}">${esc(label)}${sub!=null?`<small>${sub}</small>`:''}</button>`;}
 function pVisit(){
   const p=patient(V.patientId),nurse=V.kim!=='ben';
-  let h=V.planEdit?`<div class="note">📅 <b>Plan içeriği dolduruyorsun.</b> Kaydedince depodan bir şey düşmez, ücret ya da borç yazılmaz. Plan günü <b>"Gerçekleşti"</b> deyince bu içerikle ziyaret kaydı oluşur; ödenen tutarı o zaman yazarsın.</div>`:'';
+  let h=V.planEdit?`<div class="note">📅 <b>Plan içeriği dolduruyorsun.</b> Kaydedince depodan bir şey düşmez, ücret ya da borç yazılmaz. Plan günü <b>"Gerçekleşti"</b> deyince bu içerikle ziyaret kaydı oluşur. Ödenen tutarı ve hesabı şimdi yazabilir, o gün değiştirebilirsin.</div>`:'';
   h+=`<div class="card"><b>${esc(pname(p))}</b>
   <div class="row"><label>Tarih<input type="date" data-v="tarih" value="${esc(V.tarih)}"></label><label>Saat<input type="time" data-v="saat" value="${esc(V.saat)}"></label></div>
   <label>Kim yaptı?<select data-v="kim"><option value="ben">Ben</option>${S.nurses.map(n=>`<option value="${n.id}" ${V.kim===n.id?'selected':''}>${esc(n.ad)}</option>`).join('')}${nurse&&!S.nurses.some(n=>n.id===V.kim)?`<option value="${esc(V.kim)}" selected>${esc(V.kimAd||'Hemşire')}</option>`:''}</select></label>
@@ -529,13 +529,13 @@ function pVisit(){
   const vc=V.cur||'TRY',vs_=CUR[vc].s;
   h+=`<h2>Ücret</h2><div class="card"><div class="seg">${Object.keys(CUR).map(c=>`<button class="${vc===c?'on':''}" data-act="v-cur" data-c="${c}">${CUR[c].s} ${CUR[c].ad}</button>`).join('')}</div>
   ${vc==='TRY'?`<label>Alınan ücret (TL)<input id="v_ucret" data-v="ucret" inputmode="decimal" value="${esc(ns(V.ucret))}"></label>
-  ${V.planEdit?'':`<label>Ödenen (TL)<input id="v_odenen" data-v="odenen" inputmode="decimal" value="${esc(ns(V.odenen))}"></label>`}`:`
+  <label>Ödenen (TL)<input id="v_odenen" data-v="odenen" inputmode="decimal" value="${esc(ns(V.odenen))}"></label>`:`
   <label>Alınan ücret (${vs_})<input id="v_ducret" data-v="ducret" inputmode="decimal" value="${esc(ns(V.ducret))}"></label>
-  ${V.planEdit?'':`<label>Ödenen (${vs_})<input id="v_dodenen" data-v="dodenen" inputmode="decimal" value="${esc(ns(V.dodenen))}"></label>`}
+  <label>Ödenen (${vs_})<input id="v_dodenen" data-v="dodenen" inputmode="decimal" value="${esc(ns(V.dodenen))}"></label>
   <label>Kur: 1 ${vs_} = kaç TL?<input id="v_kur" data-v="kur" inputmode="decimal" value="${esc(ns(V.kur))}"></label>
   <div class="muted" style="margin-top:4px">${kurInfo(vc)}</div><button class="btn sm gray" style="margin-top:6px" data-act="kurFetch">🔄 Güncel kuru internetten çek</button>
   <div class="note" id="v_tl" style="margin-bottom:0">${V.kur?`TL karşılığı: alınan <b>${money(V.ucret)}</b> · ödenen <b>${money(V.odenen)}</b>`:'Kuru yaz veya internetten çek.'}</div>`}
-  ${V.planEdit?'':`<label>Ödeme nereye geldi?<select data-v="hesap">`}${S.accounts.filter(a=>a.tip!=='kisisel'||a.id===V.hesap).map(a=>`<option value="${a.id}" ${a.id===V.hesap?'selected':''}>${esc(accLabel(a))}</option>`).join('')}${V.planEdit?'':'</select></label>'}
+  <label>Ödeme nereye geldi?<select data-v="hesap">${S.accounts.filter(a=>a.tip!=='kisisel'||a.id===V.hesap).map(a=>`<option value="${a.id}" ${a.id===V.hesap?'selected':''}>${esc(accLabel(a))}</option>`).join('')}</select></label>
   ${nurse?`<label>Hemşireye verdiğim ücret (TL)<input data-v="hemsireUcret" inputmode="decimal" value="${esc(ns(V.hemsireUcret))}"></label>`:''}
   ${V.eski?`<label>Maliyet (TL, eski kayıt)<input data-v="maliyet" inputmode="decimal" value="${esc(ns(V.maliyet))}"></label><div class="note">Not defterinden aktarılmış kayıt: maliyet elle yazılır, depodan düşmez.</div>`:`<label class="chk"><input type="checkbox" data-v="elle" ${V.elle?'checked':''}> Maliyeti elle gir (otomatik hesabı geçersiz kıl)</label>${V.elle?`<label>Maliyet (TL)<input data-v="maliyet" inputmode="decimal" value="${esc(ns(V.maliyet))}"></label><div class="note">Depo düşümü yine de yapılır; sadece bu ziyaretin maliyeti senin yazdığın tutar olur.</div>`:''}`}</div>`;
   h+=`<h2>Notlar</h2><div class="card"><label>Hastanın şikâyeti<input data-v="sikayet" value="${esc(V.sikayet)}"></label><label>Ölçümler (tansiyon, ateş, şeker...)<input data-v="olcum" value="${esc(V.olcum)}"></label><label>Kontrol tarihi (plan olarak eklenir)<input type="date" data-v="kontrol" value="${esc(V.kontrol)}"></label><label>Not<textarea data-v="not" rows="2">${esc(V.not)}</textarea></label></div>`;
@@ -2296,7 +2296,7 @@ const A={
     if(!V.tarih){toast('Tarih seçmelisin');return;}
     if(V.planEdit){
       const pl=S.plans.find(x=>x.id===V.planEdit);if(!pl){toast('Plan bulunamadı');return;}
-      const d=JSON.parse(JSON.stringify(V));['planEdit','planId','id','patientId','tarih','saat','odenen','dodenen','hesap'].forEach(k=>delete d[k]);
+      const d=JSON.parse(JSON.stringify(V));['planEdit','planId','id','patientId','tarih','saat'].forEach(k=>delete d[k]);
       pl.draft=d;pl.tarih=V.tarih;pl.saat=V.saat;
       if(!pl.islem)pl.islem=V.hizmetler.map(id=>(S.services.find(s=>s.id===id)||{}).ad).filter(Boolean).join(', ')||'Ziyaret';
       save();V=null;A.back();toast('Plan kaydedildi. Plan günü "Gerçekleşti" diyebilirsin');return;
@@ -2370,7 +2370,7 @@ const A={
       fields:[{k:'tarih',label:'Ziyaret tarihi',type:'date',value:pl.tarih<=t?pl.tarih:t},
         {k:'odenen',label:'Ödenen ('+(fc?CUR[x.cur].s:'TL')+')',type:'num',value:ns(fc?x.dodenen:x.odenen)},
         ...(fc?[{k:'kur',label:'Kur: 1 '+CUR[x.cur].s+' = kaç TL?',type:'num',value:ns(x.kur||kurOf(x.cur))}]:[]),
-        {k:'hesap',label:'Ödeme nereye geldi?',type:'select',options:accOpts(false,true),value:defHesap()}],
+        {k:'hesap',label:'Ödeme nereye geldi?',type:'select',options:accOpts(false,true),value:x.hesap}],
       onSave:v=>{
         if(!v.tarih){toast('Tarih seç');return false;}
         V=x;V.tarih=v.tarih;V.planId=pl.id;V.hesap=v.hesap;V.odenenAuto=false;
