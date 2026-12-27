@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='2.8';
+const VERSION='2.9';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -434,11 +434,13 @@ function pPatient(){
   let ucret=0,mal=0,borc=0;vs.forEach(v=>{const c=visitCalc(v);ucret+=num(v.ucret);mal+=c.maliyet;borc+=c.borc;});
   const a=ageOf(p.dogum);
   let h=`<div class="card"><div class="item"><div class="grow"><b style="font-size:19px">${esc(pname(p))}</b><div class="muted">${a!==''?a+' yaş · ':''}${p.dogum?fd(p.dogum):''}</div>${p.tel?`<a class="tel" href="tel:${esc(p.tel)}">📞 ${esc(p.tel)}</a>`:''}</div></div>${p.not?`<div class="note">⚠️ ${esc(p.not)}</div>`:''}</div>`;
-  h+=`<div class="card sum"><table class="tb"><tr><td>Toplam ziyaret</td><td class="r">${vs.length}</td></tr><tr><td>Toplam ücret</td><td class="r">${money(ucret)}</td></tr><tr><td>Toplam maliyet</td><td class="r">${money(mal)}</td></tr><tr class="tot"><td>Kâr</td><td class="r ${ucret-mal<0?'red':'grn'}">${money(ucret-mal)}</td></tr><tr class="tot"><td>Kalan borç</td><td class="r ${borc>0?'red':''}">${money(borc)}</td></tr></table>${borc>0||(rootPayer(p)===p&&payGroup(p).length>1&&debtList().some(g=>g.p===p))?`<button class="btn sm grn" style="margin-top:8px" data-act="pay" data-id="${p.id}">Ödeme al</button>`:''}</div>`;
-  {const py=p.payerId?rootPayer(p):null,grp=payGroup(p).filter(q=>q!==p);
-   if(py&&py!==p)h+=`<div class="card alert item"><div class="grow">💳 Borcunu <b>${esc(pname(py))}</b> ödüyor</div><button class="btn sm gray" data-act="go" data-p="debt" data-id="${py.id}">Toplam borç</button></div>`;
-   else if(grp.length){const gb=round2(payGroup(p).reduce((a,q)=>a+S.visits.filter(v=>v.patientId===q.id).reduce((s,v)=>s+visitBorc(v),0),0));
-     h+=`<div class="card alert item"><div class="grow">💳 Şu kişilerin borcunu da ödüyor: <b>${grp.map(q=>esc(pname(q))).join(', ')}</b><div class="muted">Birlikte toplam borç: <b class="red">${money(gb)}</b></div></div><button class="btn sm gray" data-act="go" data-p="debt" data-id="${p.id}">Detay</button></div>`;}}
+  h+=`<div class="card sum"><table class="tb"><tr><td>Toplam ziyaret</td><td class="r">${vs.length}</td></tr><tr><td>Toplam ücret</td><td class="r">${money(ucret)}</td></tr><tr><td>Toplam maliyet</td><td class="r">${money(mal)}</td></tr><tr class="tot"><td>Kâr</td><td class="r ${ucret-mal<0?'red':'grn'}">${money(ucret-mal)}</td></tr><tr class="tot"><td>Kalan borç</td><td class="r ${borc>0?'red':''}">${money(borc)}</td></tr></table>${unpaidFor(p.id).length?`<button class="btn sm grn" style="margin-top:8px" data-act="pay" data-id="${p.id}">Ödeme al</button>`:''}</div>`;
+  {const mine=S.visits.filter(v=>v.patientId===p.id&&visitBorc(v)>0&&effPayer(v)!==p.id);
+   const byP=new Map();mine.forEach(v=>{const k=effPayer(v);byP.set(k,round2((byP.get(k)||0)+visitBorc(v)));});
+   byP.forEach((b,k)=>{h+=`<div class="card alert item"><div class="grow">💳 ${money(b)} borcunu <b>${esc(pname(patient(k)))}</b> ödeyecek</div><button class="btn sm gray" data-act="go" data-p="debt" data-id="${k}">Toplam borç</button></div>`;});
+   const others=S.visits.filter(v=>effPayer(v)===p.id&&v.patientId!==p.id&&visitBorc(v)>0);
+   if(others.length){const names=[...new Set(others.map(v=>pname(patient(v.patientId))))];const gb=round2(unpaidFor(p.id).reduce((a,v)=>a+visitBorc(v),0));
+     h+=`<div class="card alert item"><div class="grow">💳 Şu kişilerin borcunu da ödeyecek: <b>${names.map(esc).join(', ')}</b><div class="muted">Birlikte toplam borç: <b class="red">${money(gb)}</b></div></div><button class="btn sm gray" data-act="go" data-p="debt" data-id="${p.id}">Detay</button></div>`;}}
   h+=`<div class="row" style="margin-bottom:10px"><button class="btn" data-act="visitNew" data-id="${p.id}">+ Ziyaret</button><button class="btn gray" data-act="planNew" data-id="${p.id}">+ Plan</button></div>`;
   const tabs=[['visits','Ziyaretler'],['plans','Planlar'],['files','Tahliller'],['info','Bilgiler']];
   h+=`<div class="seg">${tabs.map(t=>`<button class="${P.tab===t[0]?'on':''}" data-act="ptab" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>`;
@@ -459,7 +461,6 @@ function pPatient(){
   if(P.tab==='info'){
     const row=(l,v)=>v?`<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>`:'';
     h+=`<div class="card"><table class="tb">${row('Ad Soyad',pname(p))}${row('Doğum tarihi',fd(p.dogum))}${row('TC / Pasaport',p.tc)}${row('Telefon',p.tel)}${row('Adres',p.adres)}${row('Notlar',p.not)}</table></div><div class="row"><button class="btn" data-act="patEdit" data-id="${p.id}">Düzenle</button><button class="btn red" data-act="patDel" data-id="${p.id}">Hastayı sil</button></div>
-    <button class="btn gray full" style="margin-top:10px" data-act="payerSet" data-id="${p.id}">💳 Borcunu başka biri ödüyor${p.payerId&&patient(p.payerId)?': '+esc(pname(rootPayer(p))):''}</button>${p.payerId?`<button class="btn sm gray" style="margin-top:6px" data-act="payerClear" data-id="${p.id}">Kendisi ödüyor (ayır)</button>`:''}<div class="muted">Örneğin Fatma'nın borcunu Ahmet ödüyorsa burada Ahmet'i seç. Ziyaretler Fatma'da kalır, borç Ahmet'in toplamında görünür.</div>
     <button class="btn gray full" style="margin-top:10px" data-act="patMerge" data-id="${p.id}">🔗 Başka bir kayıtla birleştir</button><div class="muted">Aynı kişi iki kez kaydedildiyse diğer kaydı seç: ziyaretleri bu hastaya taşınır, diğer kayıt silinir.</div>`;
   }
   return {t:pname(p),back:1,h};
@@ -1425,7 +1426,7 @@ function mergePatients(ids,mainId){
     ['plans','calls','files'].forEach(k=>S[k].forEach(x=>{if(x.patientId===o.id)x.patientId=m.id;}));
   });
   m.not=[...new Set(notes)].join('\n');
-  S.patients.forEach(q=>{if(others.some(o=>o.id===q.payerId))q.payerId=m.id;});if(m.payerId===m.id)delete m.payerId;
+  S.visits.forEach(v=>{if(others.some(o=>o.id===v.payerId))v.payerId=m.id;if(v.payerId===v.patientId)delete v.payerId;});
   S.patients=S.patients.filter(p=>!others.includes(p));
   return m;
 }
@@ -1441,17 +1442,35 @@ function pDups(){
 
 /* ---------- Ana ekran: borçlar ve son ziyaretler ---------- */
 // Borç birleştirme: hastanın payerId alanı = borcunu ödeyen hasta. Ziyaretler kişinin kendi kaydında kalır.
-function rootPayer(p){let x=p;const seen=new Set();while(x&&x.payerId&&!seen.has(x.id)){seen.add(x.id);const n=patient(x.payerId);if(!n)break;x=n;}return x;}
-const payGroup=root=>S.patients.filter(q=>rootPayer(q)===root);
+// Bir kerelik borç birleştirme: o anki ödenmemiş ziyaretlere v.payerId (ödeyecek hasta) yazılır.
+// Hastanın sonraki ziyaretleri yine kendi adına borç olur.
+const effPayer=v=>v.payerId&&v.payerId!==v.patientId&&patient(v.payerId)?v.payerId:v.patientId;
+const unpaidFor=id=>S.visits.filter(v=>effPayer(v)===id&&num(v.ucret)>num(v.odenen));
 function debtList(){
-  const VI=vIndex(),G=new Map();
-  S.patients.forEach(p=>{
-    const vs=(VI.get(p.id)||[]).filter(v=>visitBorc(v)>0);if(!vs.length)return;
-    const r=rootPayer(p);let g=G.get(r.id);if(!g){g={p:r,borc:0,ilk:'9999-99-99',n:0,members:[]};G.set(r.id,g);}
-    const b=round2(vs.reduce((a,v)=>a+visitBorc(v),0)),il=vs.map(v=>v.tarih).sort()[0];
-    g.borc=round2(g.borc+b);g.n+=vs.length;if(il<g.ilk)g.ilk=il;g.members.push({p,borc:b,n:vs.length,ilk:il});
+  const G=new Map();
+  S.visits.forEach(v=>{
+    const b=visitBorc(v);if(!(b>0))return;const pid=effPayer(v),pr=patient(pid),pt=patient(v.patientId);if(!pr||!pt)return;
+    let g=G.get(pid);if(!g){g={p:pr,borc:0,ilk:'9999-99-99',n:0,mm:new Map()};G.set(pid,g);}
+    g.borc=round2(g.borc+b);g.n++;if(v.tarih<g.ilk)g.ilk=v.tarih;
+    let m=g.mm.get(pt.id);if(!m){m={p:pt,borc:0,n:0,ilk:'9999-99-99'};g.mm.set(pt.id,m);}m.borc=round2(m.borc+b);m.n++;if(v.tarih<m.ilk)m.ilk=v.tarih;
   });
-  return [...G.values()].map(g=>{g.members.sort((a,b)=>(b.p===g.p)-(a.p===g.p)||b.borc-a.borc);return g;}).sort((a,b)=>b.borc-a.borc);
+  return [...G.values()].map(g=>{g.members=[...g.mm.values()].sort((a,b)=>(b.p===g.p)-(a.p===g.p)||b.borc-a.borc);delete g.mm;return g;}).sort((a,b)=>b.borc-a.borc);
+}
+// Birleştirme penceresi
+let DM=null;
+function dmRender(){
+  const ppl=[];const seen=new Map();
+  S.visits.forEach(v=>{const b=visitBorc(v);if(!(b>0))return;const pt=patient(v.patientId);if(!pt)return;let o=seen.get(pt.id);if(!o){o={p:pt,borc:0};seen.set(pt.id,o);ppl.push(o);}o.borc=round2(o.borc+b);});
+  ppl.sort((a,b)=>pname(a.p).localeCompare(pname(b.p),'tr'));
+  const q=fold(DM.q||'');const L=ppl.filter(o=>!q||fold(pname(o.p)).includes(q)||DM.sel.includes(o.p.id));
+  if(DM.step===2){
+    modal(`<h3>Kim ödeyecek?</h3><div class="muted" style="margin-bottom:8px">Seçtiğin kişinin satırında hepsinin toplamı görünür. Bu sadece şu anki borçlar için; sonraki ziyaretler herkesin kendi adına yazılır.</div>${DM.sel.map(id=>`<button class="btn gray full" style="margin-bottom:8px" data-act="dmApply" data-id="${id}">${esc(pname(patient(id)))} ödeyecek</button>`).join('')}<div class="btns"><button class="btn gray" data-act="dmBack">‹ Geri</button><button class="btn gray" data-act="m-close">Vazgeç</button></div>`);return;
+  }
+  const tot=round2(ppl.filter(o=>DM.sel.includes(o.p.id)).reduce((a,o)=>a+o.borc,0));
+  modal(`<h3>Borçları birleştir</h3><div class="muted" style="margin-bottom:8px">Borcunu tek kişinin ödeyeceği hastaları işaretle (en az 2). Sonra kimin ödeyeceğini seçeceksin.</div>
+  <input id="dm_q" placeholder="🔍 İsim ara" value="${esc(DM.q||'')}" autocomplete="off" style="margin-bottom:8px"><div id="dm_l">${L.map(o=>`<label class="chk"><input type="checkbox" data-act="dmTog" data-id="${o.p.id}" ${DM.sel.includes(o.p.id)?'checked':''}> ${esc(pname(o.p))} · <b class="red">${money(o.borc)}</b></label>`).join('')||'<div class="muted">Bulunamadı</div>'}</div>
+  <div class="note" style="margin-top:8px">${DM.sel.length} kişi seçili · toplam ${money(tot)}</div>
+  <div class="btns"><button class="btn gray" data-act="m-close">Vazgeç</button><button class="btn" data-act="dmNext" ${DM.sel.length<2?'disabled style="opacity:.4"':''}>Devam ›</button></div>`);
 }
 function recentVisits(){return S.visits.filter(v=>v.tarih).slice().sort((a,b)=>(b.tarih+(b.saat||'')).localeCompare(a.tarih+(a.saat||'')));}
 function recentRow(v){
@@ -1459,25 +1478,25 @@ function recentRow(v){
   return `<div class="card item" data-act="go" data-p="patient" data-id="${v.patientId}"><div class="grow"><b>${esc(pname(p))}</b>${isNurse(v)?`<span class="badge org">👩‍⚕️ ${esc(v.kimAd||'Hemşire')}</span>`:''}<div class="muted">${fd(v.tarih)} ${esc(v.saat||'')} · ${esc((v.hizmetAd||[]).join(', ')||'—')}</div></div><div style="text-align:right"><b>${money(v.ucret)}</b>${v.doviz?`<div class="muted" style="font-size:13px">${fx(v.doviz.ucret,v.doviz.cur)}</div>`:''}${b>0?`<div class="red" style="font-size:13px">borç ${money(b)}</div>`:''}</div></div>`;
 }
 function pDebts(){
-  const L=debtList(),tot=L.reduce((a,x)=>a+x.borc,0),np=L.reduce((a,x)=>a+x.members.length,0);
+  const L=debtList(),tot=L.reduce((a,x)=>a+x.borc,0),np=new Set(L.flatMap(x=>x.members.map(m=>m.p.id))).size;
   let h=`<div class="card"><div class="muted">Toplam kalan alacak</div><div class="big red">${money(tot)}</div><div class="muted">${L.length} kişiden alacak${np>L.length?` (${np} hastanın borcu)`:''}</div></div>`;
-  h+=L.length?L.map(x=>`<div class="card item"><div class="grow" data-act="go" data-p="debt" data-id="${x.p.id}"><b>${esc(pname(x.p))}</b>${x.members.length>1?`<div class="muted">${x.members.map(m=>esc(pname(m.p))+' '+money(m.borc)).join(' · ')}</div>`:''}<div class="muted">${x.n} ziyaret ödenmemiş · en eskisi ${fd(x.ilk)} (${dayDiff(x.ilk,today())} gün)</div>${x.p.tel?`<a class="tel" href="tel:${esc(x.p.tel)}" onclick="event.stopPropagation()">📞 ${esc(x.p.tel)}</a>`:''}</div><div style="text-align:right"><b class="red">${money(x.borc)}</b><br><button class="btn sm grn" style="margin-top:6px" data-act="pay" data-id="${x.p.id}">Ödeme al</button></div></div>`).join(''):'<div class="empty">Borcu olan hasta yok 🎉</div>';
-  if(L.length)h+=`<div class="muted" style="margin:6px 2px">Satıra dokununca kimin hangi gün ne borcu kaldığını görürsün. Birinin borcunu başkası ödüyorsa, o hastanın sayfasında Bilgiler → "Borcunu başka biri ödüyor".</div>`;
+  if(np>=2)h+=`<button class="btn gray full" style="margin-bottom:10px" data-act="dmOpen">🔗 Borçları birleştir (bir kerelik)</button>`;
+  h+=L.length?L.map(x=>`<div class="card item"><div class="grow" data-act="go" data-p="debt" data-id="${x.p.id}"><b>${esc(pname(x.p))}</b>${x.members.length>1||x.members[0].p!==x.p?`<div class="muted">${x.members.map(m=>esc(pname(m.p))+' '+money(m.borc)).join(' · ')}</div>`:''}<div class="muted">${x.n} ziyaret ödenmemiş · en eskisi ${fd(x.ilk)} (${dayDiff(x.ilk,today())} gün)</div>${x.p.tel?`<a class="tel" href="tel:${esc(x.p.tel)}" onclick="event.stopPropagation()">📞 ${esc(x.p.tel)}</a>`:''}</div><div style="text-align:right"><b class="red">${money(x.borc)}</b><br><button class="btn sm grn" style="margin-top:6px" data-act="pay" data-id="${x.p.id}">Ödeme al</button></div></div>`).join(''):'<div class="empty">Borcu olan hasta yok 🎉</div>';
+  if(L.length)h+=`<div class="muted" style="margin:6px 2px">Satıra dokununca kimin hangi gün ne borcu kaldığını görürsün. Birleştirme sadece şu anki borçlar içindir; sonraki ziyaretler herkesin kendi adına yazılır.</div>`;
   return {t:'Kalan borçlar',back:1,h};
 }
 function pDebt(){
   const r=patient(R.id);if(!r)return {t:'Borç',back:1,h:'<div class="empty">Hasta bulunamadı</div>'};
-  const g=debtList().find(x=>x.p===r);
-  let h=`<div class="card"><div class="muted">Toplam kalan borç</div><div class="big ${g?'red':''}">${money(g?g.borc:0)}</div><div class="muted">${g?`${g.n} ziyaret · ${g.members.length} kişi`:'Borç yok'}</div>${g?`<button class="btn grn" style="margin-top:8px" data-act="pay" data-id="${r.id}">Ödeme al</button>`:''}</div>`;
-  const ms=payGroup(r);
-  ms.sort((a,b)=>(b===r)-(a===r)||pname(a).localeCompare(pname(b),'tr')).forEach(m=>{
-    const vs=S.visits.filter(v=>v.patientId===m.id&&visitBorc(v)>0).sort((a,b)=>a.tarih.localeCompare(b.tarih));
+  const vsAll=S.visits.filter(v=>effPayer(v)===r.id&&visitBorc(v)>0);
+  const tot=round2(vsAll.reduce((a,v)=>a+visitBorc(v),0)),mids=[...new Set(vsAll.map(v=>v.patientId))];
+  let h=`<div class="card"><div class="muted">Toplam kalan borç</div><div class="big ${tot>0?'red':''}">${money(tot)}</div><div class="muted">${tot>0?`${vsAll.length} ziyaret · ${mids.length} kişi`:'Borç yok'}</div>${tot>0?`<button class="btn grn" style="margin-top:8px" data-act="pay" data-id="${r.id}">Ödeme al</button>`:''}</div>`;
+  mids.sort((a,b)=>(b===r.id)-(a===r.id)||pname(patient(a)).localeCompare(pname(patient(b)),'tr')).forEach(mid=>{
+    const m=patient(mid),vs=vsAll.filter(v=>v.patientId===mid).sort((a,b)=>a.tarih.localeCompare(b.tarih));
     const b=round2(vs.reduce((a,v)=>a+visitBorc(v),0));
-    h+=`<h2>${esc(pname(m))}${m!==r?' <span class="muted" style="font-weight:400">(borcunu '+esc(pname(r))+' ödüyor)</span>':''}</h2><div class="card">`;
-    h+=vs.length?vs.map(v=>`<div class="item" data-act="go" data-p="patient" data-id="${m.id}" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${fd(v.tarih)}</b> <span class="muted">${esc((v.hizmetAd||[]).join(', ')||'ziyaret')}</span><div class="muted">Ücret ${money(v.ucret)} · ödenen ${money(v.odenen)}</div></div><b class="red">${money(visitBorc(v))}</b></div>`).join('')+`<div class="item" style="padding-top:8px"><div class="grow muted">Toplam</div><b class="red">${money(b)}</b></div>`:'<div class="muted">Borcu yok</div>';
-    h+=`<div class="btns" style="margin-top:8px"><button class="btn sm gray" data-act="go" data-p="patient" data-id="${m.id}">Hasta sayfası</button>${m!==r?`<button class="btn sm gray" data-act="payerClear" data-id="${m.id}">Borcunu ayır</button>`:''}</div></div>`;
+    h+=`<h2>${esc(pname(m))}${m!==r?' <span class="muted" style="font-weight:400">(bu borcu '+esc(pname(r))+' ödeyecek)</span>':''}</h2><div class="card">`;
+    h+=vs.map(v=>`<div class="item" data-act="go" data-p="patient" data-id="${m.id}" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${fd(v.tarih)}</b> <span class="muted">${esc((v.hizmetAd||[]).join(', ')||'ziyaret')}</span><div class="muted">Ücret ${money(v.ucret)} · ödenen ${money(v.odenen)}</div></div><b class="red">${money(visitBorc(v))}</b></div>`).join('')+`<div class="item" style="padding-top:8px"><div class="grow muted">Toplam</div><b class="red">${money(b)}</b></div>`;
+    h+=`<div class="btns" style="margin-top:8px"><button class="btn sm gray" data-act="go" data-p="patient" data-id="${m.id}">Hasta sayfası</button>${m!==r?`<button class="btn sm gray" data-act="debtSplit" data-id="${m.id}" data-r="${r.id}">Borcunu ayır</button>`:''}</div></div>`;
   });
-  h+=`<button class="btn gray full" style="margin-top:10px" data-act="payerAdd" data-id="${r.id}">+ Başka birinin borcunu da ${esc(pname(r))} ödüyor</button>`;
   return {t:pname(r)+' · borç',back:1,h};
 }
 function pRecent(){
@@ -2138,16 +2157,16 @@ const A={
   'm-save':()=>{const v=collect();const r=MF.onSave(v);if(r!==false)closeModal();},
   'm-del':()=>{const f=MF.onDelete;if(f)f();},
   // hastalar
-  payerSet:d=>{const p=patient(d.id);pickPatient(id2=>{
-    if(id2===p.id){toast('Aynı hasta seçildi');return;}
-    const r=rootPayer(patient(id2));
-    if(r===p){alert(pname(patient(id2))+' hastasının borcunu zaten '+pname(p)+' ödüyor. Önce onu ayır.');return;}
-    p.payerId=r.id;S.patients.forEach(q=>{if(q.payerId===p.id)q.payerId=r.id;});save();render(true);toast(pname(p)+' borcu artık '+pname(r)+' toplamında');});},
-  payerAdd:d=>{const r=patient(d.id);pickPatient(id2=>{
-    const q=patient(id2);if(!q||q===r){toast('Aynı hasta seçildi');return;}
-    if(rootPayer(r)===q){alert(pname(r)+' hastasının borcunu zaten '+pname(q)+' ödüyor.');return;}
-    q.payerId=r.id;S.patients.forEach(z=>{if(z.payerId===q.id)z.payerId=r.id;});save();render(true);toast(pname(q)+' borcu '+pname(r)+' toplamına eklendi');});},
-  payerClear:d=>{const p=patient(d.id);if(!p)return;delete p.payerId;save();render(true);toast(pname(p)+' borcu ayrıldı');},
+  dmOpen:()=>{DM={sel:[],q:'',step:1};dmRender();},
+  dmTog:d=>{const i=DM.sel.indexOf(d.id);if(i>=0)DM.sel.splice(i,1);else DM.sel.push(d.id);dmRender();},
+  dmNext:()=>{if(DM.sel.length<2){toast('En az 2 kişi seç');return;}DM.step=2;dmRender();},
+  dmBack:()=>{DM.step=1;dmRender();},
+  dmApply:d=>{
+    const ids=new Set(DM.sel);let n=0;
+    S.visits.forEach(v=>{if(!ids.has(v.patientId)||!(visitBorc(v)>0))return;if(v.patientId===d.id)delete v.payerId;else{v.payerId=d.id;n++;}});
+    save();closeModal();DM=null;render(true);toast(n+' ziyaretin borcu '+pname(patient(d.id))+' toplamına eklendi');
+  },
+  debtSplit:d=>{const m=patient(d.id);let n=0;S.visits.forEach(v=>{if(v.patientId===d.id&&v.payerId===d.r){delete v.payerId;n++;}});save();render(true);toast(pname(m)+' borcu ayrıldı');},
   patNew:()=>patForm(null),
   patEdit:d=>patForm(patient(d.id)),
   patDel:d=>{
@@ -2155,7 +2174,7 @@ const A={
     S.visits.filter(v=>v.patientId===p.id).forEach(deleteVisitData);
     S.files.filter(f=>f.patientId===p.id).forEach(f=>fDel(f.id));
     S.files=S.files.filter(f=>f.patientId!==p.id);S.plans=S.plans.filter(x=>x.patientId!==p.id);S.calls=S.calls.filter(x=>x.patientId!==p.id);
-    S.patients.forEach(q=>{if(q.payerId===p.id)delete q.payerId;});
+    S.visits.forEach(v=>{if(v.payerId===p.id)delete v.payerId;});
     S.patients=S.patients.filter(x=>x.id!==p.id);save();A.back();
   },
   ptab:d=>{P.tab=d.t;render(true);},
@@ -2163,10 +2182,9 @@ const A={
   'pk-sel':d=>{const cb=PK.cb;closeModal();cb(d.id);},
   'pk-new':()=>{const cb=PK.cb;closeModal();patForm(null,p=>cb(p.id));},
   pay:d=>{
-    const pp=patient(d.id),grp=pp&&rootPayer(pp)===pp?payGroup(pp):[pp],ids=new Set(grp.map(q=>q.id));
-    const vs=S.visits.filter(v=>ids.has(v.patientId)&&num(v.ucret)>num(v.odenen)).sort((a,b)=>a.tarih.localeCompare(b.tarih));
+    const vs=unpaidFor(d.id).sort((a,b)=>a.tarih.localeCompare(b.tarih));
     const borc=vs.reduce((a,v)=>a+num(v.ucret)-num(v.odenen),0);
-    const who=grp.length>1?' ('+grp.map(q=>esc(pname(q))).join(' + ')+')':'';
+    const nm=[...new Set(vs.map(v=>v.patientId))];const who=nm.length>1?' ('+nm.map(id=>esc(pname(patient(id)))).join(' + ')+')':'';
     openForm({title:'Ödeme al',note:'Kalan borç'+who+': <b>'+money(borc)+'</b>. Tutar en eski borçtan başlayarak düşülür.',fields:[{k:'cur',label:'Para birimi',type:'select',options:Object.keys(CUR).map(c=>[c,CUR[c].s+' '+CUR[c].ad]),value:'TRY'},{k:'tutar',label:'Alınan tutar (seçtiğin para biriminde)',type:'num',value:ns(round2(borc))},{k:'kur',label:'Kur (dolar/euro ise): 1 birim = kaç TL',type:'num',value:''},{k:'tarih',label:'Ödeme tarihi',type:'date',value:today()},{k:'hesap',label:'Para nereye geldi?',type:'select',options:accOpts(false,true),value:defHesap()}],
       onSave:v=>{let t=num(v.tutar);if(t<=0){toast('Tutar yaz');return false;}
         let dv=null;if(v.cur!=='TRY'){const k=num(v.kur)||kurOf(v.cur);if(!(k>0)){toast('Kur yaz');return false;}dv={cur:v.cur,kur:k};t=round2(t*k);}
@@ -2515,6 +2533,7 @@ document.addEventListener('input',e=>{
   if(t.id==='gm_text')gkMsgLinks();
   if(t.id==='lab_q'){R.lq=t.value;$('#lab_l').innerHTML=labList(t.value);}
   if(t.id==='vt_q'){VQ=t.value;$('#vt_l').innerHTML=vtList();}
+  if(t.id==='dm_q'&&DM){DM.q=t.value;const sc=t.selectionStart;dmRender();const e=$('#dm_q');if(e){e.focus();try{e.setSelectionRange(sc,sc);}catch(_){}}}
   if(t.id==='gd_q'&&GD){GD.q=t.value;$('#gd_l').innerHTML=gdList();}
 });
 document.addEventListener('change',e=>{
@@ -2566,6 +2585,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
   // 1.8: daha önce kesirli (0,5 gibi) kaydedilen ilaçlar: uygulanan miktar korunur, düşen adet tama yuvarlanır
   if(!S.settings.m18){S.settings.m18=1;S.visits.forEach(v=>(v.items||[]).forEach(i=>{const a=num(i.adet);if(a>0&&Math.abs(a-Math.round(a))>1e-9){i.uyg=round2(a);i.adet=Math.ceil(a);}}));await kvSet('state',S);}
   if(!S.settings.m25){S.settings.m25=1;if(S.settings.msgTpl&&S.settings.msgTpl!==DEFTPL){S.settings.tpls=DEFTPLS.map(x=>Object.assign({},x));S.settings.tpls.unshift({id:'benim',ad:'✏️ Benim şablonum',metin:S.settings.msgTpl});}await kvSet('state',S);}
+  if(!S.settings.m29){S.settings.m29=1;const pr=p=>{let x=p;const seen=new Set();while(x&&x.payerId&&!seen.has(x.id)){seen.add(x.id);const n=patient(x.payerId);if(!n)break;x=n;}return x;};
+    S.patients.forEach(p=>{if(!p.payerId)return;const r=pr(p);if(r&&r!==p)S.visits.forEach(v=>{if(v.patientId===p.id&&num(v.ucret)>num(v.odenen))v.payerId=r.id;});});S.patients.forEach(p=>delete p.payerId);await kvSet('state',S);}
   if(!S.settings.m21){S.settings.m21=1;if(!S.accounts.some(a=>a.tip==='kisisel'))S.accounts.push({id:'h_kisisel',ad:'Kişisel kart / cebimden',tip:'kisisel'});await kvSet('state',S);}
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
