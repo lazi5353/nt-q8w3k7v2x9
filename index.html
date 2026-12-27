@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.1';
+const VERSION='3.2';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -381,7 +381,7 @@ function pHome(){
   }));
   // planlar
   const plans=S.plans.filter(p=>!p.done).sort((a,b)=>(a.tarih+(a.saat||'')).localeCompare(b.tarih+(b.saat||'')));
-  const planRow=(p,cls,lab)=>`<div class="card ${cls} item"><div class="grow" data-act="go" data-p="patient" data-id="${p.patientId}"><b>${esc(pname(patient(p.patientId)))}</b> <span class="badge ${cls==='danger'?'red':''}">${lab}</span><div class="muted">${fd(p.tarih)} ${esc(p.saat||'')} · ${esc(p.islem||'')}</div>${p.draft?`<div class="muted">📝 ${esc(draftSum(p))}</div>`:''}</div>${planBtns(p)}</div>`;
+  const planRow=(p,cls,lab)=>`<div class="card ${cls}"><div data-act="go" data-p="patient" data-id="${p.patientId}"><b>${esc(pname(patient(p.patientId)))}</b> <span class="badge ${cls==='danger'?'red':''}">${lab}</span><div class="muted">${fd(p.tarih)} ${esc(p.saat||'')} · ${esc(p.islem||'')}</div>${p.draft?`<div class="muted">📝 ${esc(draftSum(p))}</div>`:''}</div>${planBtns(p)}</div>`;
   h+=section('⚠️ Yapılmamış planlar',plans.filter(p=>p.tarih<t).map(p=>planRow(p,'danger',dayDiff(p.tarih,t)+' gün geçti')));
   h+=section('📅 Bugünün planları',plans.filter(p=>p.tarih===t).map(p=>planRow(p,'alert','bugün')));
   h+=section('🗓 Önümüzdeki 7 gün',plans.filter(p=>p.tarih>t&&p.tarih<=addDays(t,7)).map(p=>planRow(p,'','+'+dayDiff(t,p.tarih)+' gün')));
@@ -451,7 +451,7 @@ function pPatient(){
     h+=cl.map(c=>`<div class="card danger item"><div class="grow"><b>📞 Hastayı ara</b><div class="muted">${fd(c.tarih)}${c.neden?' · '+esc(c.neden):''}</div></div><button class="btn sm grn" data-act="callDone" data-id="${c.id}">Arandı</button></div>`).join('');
     const dc=S.calls.filter(c=>c.patientId===p.id&&c.done&&!c.visitId).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
     h+=dc.map(c=>`<div class="card"><b>📞 ${fd(c.doneAt)} arandı</b><div class="muted">${esc(c.not||'')}</div></div>`).join('');
-    h+=pl.length?pl.map(x=>`<div class="card item"><div class="grow" data-act="planEdit" data-id="${x.id}"><b>${fd(x.tarih)} ${esc(x.saat||'')}</b> ${x.done?'<span class="badge grn">yapıldı</span>':''}<div class="muted">${esc(x.islem||'')}</div></div>${x.draft&&!x.done?`<div class="muted">📝 ${esc(draftSum(x))}</div>`:''}</div>${x.done?'':planBtns(x)}</div>`).join(''):'<div class="empty">Planlanan işlem yok</div>';
+    h+=pl.length?pl.map(x=>`<div class="card"><div data-act="planEdit" data-id="${x.id}"><b>${fd(x.tarih)} ${esc(x.saat||'')}</b> ${x.done?'<span class="badge grn">yapıldı</span>':''}<div class="muted">${esc(x.islem||'')}</div>${x.draft&&!x.done?`<div class="muted">📝 ${esc(draftSum(x))}</div>`:''}</div>${x.done?'':planBtns(x)}</div>`).join(''):'<div class="empty">Planlanan işlem yok</div>';
   }
   if(P.tab==='files'){
     const fl=S.files.filter(f=>f.patientId===p.id).sort((a,b)=>b.tarih.localeCompare(a.tarih));
@@ -485,8 +485,8 @@ function draftToV(pl){
   V=keep;return x;
 }
 const planBtns=p=>p.draft
-  ?`<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="btn sm grn" data-act="planDone" data-id="${p.id}">✅ Gerçekleşti</button><button class="btn sm gray" data-act="planDo" data-id="${p.id}">Değiştirerek</button><button class="btn sm gray" data-act="planFill" data-id="${p.id}">📝 İçerik</button></div>`
-  :`<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="btn sm" data-act="planDo" data-id="${p.id}">Ziyaret yaptım</button><button class="btn sm gray" data-act="planFill" data-id="${p.id}">📝 İçerik doldur</button></div>`;
+  ?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><button class="btn sm grn" data-act="planDone" data-id="${p.id}">✅ Gerçekleşti</button><button class="btn sm gray" data-act="planDo" data-id="${p.id}">Değiştirerek</button><button class="btn sm gray" data-act="planFill" data-id="${p.id}">📝 İçerik</button></div>`
+  :`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><button class="btn sm" data-act="planDo" data-id="${p.id}">Ziyaret yaptım</button><button class="btn sm gray" data-act="planFill" data-id="${p.id}">📝 İçerik doldur</button></div>`;
 const draftSum=pl=>{const d=pl.draft||{};const sv=(d.hizmetler||[]).map(id=>(S.services.find(s=>s.id===id)||{}).ad).filter(Boolean);const it=(d.items||[]).map(i=>i.ad);return [sv.join(', '),it.length?it.join(', '):'',(d.tests||[]).length?(d.tests.length+' test'):''].filter(Boolean).join(' · ');};
 function labActive(){return V.hizmetler.some(id=>{const s=S.services.find(x=>x.id===id);return s&&s.tip==='lab';});}
 function serumActive(){return V.hizmetler.some(id=>{const s=S.services.find(x=>x.id===id);return s&&s.tip==='serum';});}
