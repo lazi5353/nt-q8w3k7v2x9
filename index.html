@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.2';
+const VERSION='3.3';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -1477,17 +1477,20 @@ function debtList(){
 // Birleştirme penceresi
 let DM=null;
 function dmRender(){
-  const ppl=[];const seen=new Map();
-  S.visits.forEach(v=>{const b=visitBorc(v);if(!(b>0))return;const pt=patient(v.patientId);if(!pt)return;let o=seen.get(pt.id);if(!o){o={p:pt,borc:0};seen.set(pt.id,o);ppl.push(o);}o.borc=round2(o.borc+b);});
-  ppl.sort((a,b)=>pname(a.p).localeCompare(pname(b.p),'tr'));
-  const q=fold(DM.q||'');const L=ppl.filter(o=>!q||fold(pname(o.p)).includes(q)||DM.sel.includes(o.p.id));
+  // Daha önce birleştirilmiş borçlar tek küme olarak görünür (anahtar: ödeyecek kişi)
+  const G=debtList().slice().sort((a,b)=>pname(a.p).localeCompare(pname(b.p),'tr'));
+  const sel=G.filter(g=>DM.sel.includes(g.p.id));
+  const q=fold(DM.q||'');const L=G.filter(g=>!q||g.members.some(m=>fold(pname(m.p)).includes(q))||fold(pname(g.p)).includes(q)||DM.sel.includes(g.p.id));
   if(DM.step===2){
-    modal(`<h3>Kim ödeyecek?</h3><div class="muted" style="margin-bottom:8px">Seçtiğin kişinin satırında hepsinin toplamı görünür. Bu sadece şu anki borçlar için; sonraki ziyaretler herkesin kendi adına yazılır.</div>${DM.sel.map(id=>`<button class="btn gray full" style="margin-bottom:8px" data-act="dmApply" data-id="${id}">${esc(pname(patient(id)))} ödeyecek</button>`).join('')}<div class="btns"><button class="btn gray" data-act="dmBack">‹ Geri</button><button class="btn gray" data-act="m-close">Vazgeç</button></div>`);return;
+    const who=[];sel.forEach(g=>g.members.forEach(m=>{if(!who.includes(m.p))who.push(m.p);}));
+    modal(`<h3>Kim ödeyecek?</h3><div class="muted" style="margin-bottom:8px">Seçtiğin kişinin satırında hepsinin toplamı görünür. Bu sadece şu anki borçlar için; sonraki ziyaretler herkesin kendi adına yazılır.</div>${who.map(p=>`<button class="btn gray full" style="margin-bottom:8px" data-act="dmApply" data-id="${p.id}">${esc(pname(p))} ödeyecek</button>`).join('')}<div class="btns"><button class="btn gray" data-act="dmBack">‹ Geri</button><button class="btn gray" data-act="m-close">Vazgeç</button></div>`);return;
   }
-  const tot=round2(ppl.filter(o=>DM.sel.includes(o.p.id)).reduce((a,o)=>a+o.borc,0));
-  modal(`<h3>Borçları birleştir</h3><div class="muted" style="margin-bottom:8px">Borcunu tek kişinin ödeyeceği hastaları işaretle (en az 2). Sonra kimin ödeyeceğini seçeceksin.</div>
-  <input id="dm_q" placeholder="🔍 İsim ara" value="${esc(DM.q||'')}" autocomplete="off" style="margin-bottom:8px"><div id="dm_l">${L.map(o=>`<label class="chk"><input type="checkbox" data-act="dmTog" data-id="${o.p.id}" ${DM.sel.includes(o.p.id)?'checked':''}> ${esc(pname(o.p))} · <b class="red">${money(o.borc)}</b></label>`).join('')||'<div class="muted">Bulunamadı</div>'}</div>
-  <div class="note" style="margin-top:8px">${DM.sel.length} kişi seçili · toplam ${money(tot)}</div>
+  const tot=round2(sel.reduce((a,g)=>a+g.borc,0));
+  const row=g=>{const grp=g.members.length>1||g.members[0].p!==g.p;
+    return `<label class="chk" style="align-items:flex-start"><input type="checkbox" data-act="dmTog" data-id="${g.p.id}" ${DM.sel.includes(g.p.id)?'checked':''}> <span>${grp?`🔗 <b>${esc(pname(g.p))} kümesi</b> · <b class="red">${money(g.borc)}</b><br><span class="muted">${g.members.map(m=>esc(pname(m.p))+' '+money(m.borc)).join(' · ')}</span>`:`${esc(pname(g.p))} · <b class="red">${money(g.borc)}</b>`}</span></label>`;};
+  modal(`<h3>Borçları birleştir</h3><div class="muted" style="margin-bottom:8px">Birleştirmek istediğin borçları işaretle (en az 2). Daha önce birleştirdiklerin 🔗 küme olarak tek satırda durur; kümeyi işaretlemen yeter. Sonra kimin ödeyeceğini seçeceksin.</div>
+  <input id="dm_q" placeholder="🔍 İsim ara" value="${esc(DM.q||'')}" autocomplete="off" style="margin-bottom:8px"><div id="dm_l">${L.map(row).join('')||'<div class="muted">Bulunamadı</div>'}</div>
+  <div class="note" style="margin-top:8px">${sel.length} borç seçili · toplam ${money(tot)}</div>
   <div class="btns"><button class="btn gray" data-act="m-close">Vazgeç</button><button class="btn" data-act="dmNext" ${DM.sel.length<2?'disabled style="opacity:.4"':''}>Devam ›</button></div>`);
 }
 function recentVisits(){return S.visits.filter(v=>v.tarih).slice().sort((a,b)=>(b.tarih+(b.saat||'')).localeCompare(a.tarih+(a.saat||'')));}
@@ -1498,7 +1501,7 @@ function recentRow(v){
 function pDebts(){
   const L=debtList(),tot=L.reduce((a,x)=>a+x.borc,0),np=new Set(L.flatMap(x=>x.members.map(m=>m.p.id))).size;
   let h=`<div class="card"><div class="muted">Toplam kalan alacak</div><div class="big red">${money(tot)}</div><div class="muted">${L.length} kişiden alacak${np>L.length?` (${np} hastanın borcu)`:''}</div></div>`;
-  if(np>=2)h+=`<button class="btn gray full" style="margin-bottom:10px" data-act="dmOpen">🔗 Borçları birleştir (bir kerelik)</button>`;
+  if(L.length>=2)h+=`<button class="btn gray full" style="margin-bottom:10px" data-act="dmOpen">🔗 Borçları birleştir (bir kerelik)</button>`;
   h+=L.length?L.map(x=>`<div class="card item"><div class="grow" data-act="go" data-p="debt" data-id="${x.p.id}"><b>${esc(pname(x.p))}</b>${x.members.length>1||x.members[0].p!==x.p?`<div class="muted">${x.members.map(m=>esc(pname(m.p))+' '+money(m.borc)).join(' · ')}</div>`:''}<div class="muted">${x.n} ziyaret ödenmemiş · en eskisi ${fd(x.ilk)} (${dayDiff(x.ilk,today())} gün)</div>${x.p.tel?`<a class="tel" href="tel:${esc(x.p.tel)}" onclick="event.stopPropagation()">📞 ${esc(x.p.tel)}</a>`:''}</div><div style="text-align:right"><b class="red">${money(x.borc)}</b><br><button class="btn sm grn" style="margin-top:6px" data-act="pay" data-id="${x.p.id}">Ödeme al</button></div></div>`).join(''):'<div class="empty">Borcu olan hasta yok 🎉</div>';
   if(L.length)h+=`<div class="muted" style="margin:6px 2px">Satıra dokununca kimin hangi gün ne borcu kaldığını görürsün. Birleştirme sadece şu anki borçlar içindir; sonraki ziyaretler herkesin kendi adına yazılır.</div>`;
   return {t:'Kalan borçlar',back:1,h};
@@ -2181,7 +2184,7 @@ const A={
   dmBack:()=>{DM.step=1;dmRender();},
   dmApply:d=>{
     const ids=new Set(DM.sel);let n=0;
-    S.visits.forEach(v=>{if(!ids.has(v.patientId)||!(visitBorc(v)>0))return;if(v.patientId===d.id)delete v.payerId;else{v.payerId=d.id;n++;}});
+    S.visits.forEach(v=>{if(!ids.has(effPayer(v))||!(visitBorc(v)>0))return;if(v.patientId===d.id)delete v.payerId;else{v.payerId=d.id;n++;}});
     save();closeModal();DM=null;render(true);toast(n+' ziyaretin borcu '+pname(patient(d.id))+' toplamına eklendi');
   },
   debtSplit:d=>{const m=patient(d.id);let n=0;S.visits.forEach(v=>{if(v.patientId===d.id&&v.payerId===d.r){delete v.payerId;n++;}});save();render(true);toast(pname(m)+' borcu ayrıldı');},
