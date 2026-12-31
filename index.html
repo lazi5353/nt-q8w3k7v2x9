@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.5';
+const VERSION='3.6';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -217,7 +217,7 @@ function ensureShape(s){const d=defaults();Object.keys(d).forEach(k=>{if(s[k]===
 /* ============ Hesaplar ============ */
 function isNurse(v){return v.kim&&v.kim!=='ben';}
 function visitCalc(v){
-  if(v.eski||v.elle){const m=num(v.maliyet),u=num(v.ucret);return {itemCost:0,labCost:0,nurseFee:0,eski:v.eski?m:0,elle:v.eski?0:m,maliyet:m,kar:u-m,borc:Math.max(0,round2(u-num(v.odenen)))};}
+  if(v.eski||v.elle){const m=num(v.maliyet),u=num(v.ucret),lb=v.eski?Math.min(num(v.labUcret),m):0;return {itemCost:0,labCost:lb,nurseFee:0,eski:v.eski?round2(m-lb):0,elle:v.eski?0:m,maliyet:m,kar:u-m,borc:Math.max(0,round2(u-num(v.odenen)))};}
   const nurse=isNurse(v);
   const itemCost=nurse?0:(v.items||[]).reduce((a,i)=>a+num(i.adet)*num(i.birim),0);
   const labCost=(v.tests||[]).reduce((a,t)=>a+num(t.maliyet),0)+num(v.labUcret);
@@ -679,6 +679,9 @@ function pLab(){
   h+=`<h2>Test grupları</h2><button class="btn full" data-act="grpNew">+ Yeni grup</button>`;
   h+=S.testGroups.length?S.testGroups.slice().sort(byAd).map(g=>{const ts=grpTests(g);return `<div class="card item" data-act="grpEdit" data-id="${g.id}"><div class="grow"><b>${esc(g.ad)}</b> <span class="badge">${ts.length} test</span><div class="muted">Hastaya ${money(ts.reduce((a,t)=>a+testSale(t),0))} · Laboratuvara ${money(ts.reduce((a,t)=>a+testCost(t),0))}</div><div class="muted">${esc(ts.map(t=>t.ad).join(', ').slice(0,150))}</div></div><div class="muted">›</div></div>`;}).join(''):'<div class="empty">Henüz grup yok. Örnek: Kardiyovasküler → HDL, LDL, Total kolesterol</div>';
   h+=`<h2>Testler</h2><input id="lab_q" placeholder="🔍 Test ara (ad veya kod)" value="${esc(R.lq||'')}" autocomplete="off"><button class="btn gray full" style="margin-top:8px" data-act="testNew">+ Elle test ekle</button><div id="lab_l">${labList(R.lq)}</div>`;
+  {const ys=new Set();S.visits.forEach(v=>{if(v.tarih&&visitCalc(v).labCost>0)ys.add(+v.tarih.slice(0,4));});S.extPay.forEach(e=>{if(e.tip==='lab'&&e.tarih)ys.add(+e.tarih.slice(0,4));});
+   const L=[...ys].sort((a,b)=>b-a);
+   h+=`<h2>🧪 Laboratuvara yıllara göre</h2><div class="card">${L.length?`<table class="tb"><tr><th>Yıl</th><th class="r">Ziy.</th><th class="r">Lab maliyeti</th><th class="r">Ödemeler</th></tr>${L.map(y=>{const t=labStats(y,null);return `<tr class="click" data-act="labYear" data-y="${y}"><td>${y} ›</td><td class="r">${t.n}</td><td class="r">${money(t.cost)}</td><td class="r">${money(t.pay)}</td></tr>`;}).join('')}</table><div class="muted" style="margin-top:6px">Ay ay görmek için yıla dokun (Maliye sayfasında açılır).</div>`:'<div class="muted">Henüz laboratuvar gideri yok.</div>'}</div>`;}
   h+=`<h2>ULTRALAB'a geçmiş ödemeler</h2><button class="btn gray full" data-act="payNew" data-tip="lab">+ Ödeme ekle</button>${payList('lab')}`;
   return {t:'Laboratuvar',h};
 }
@@ -823,6 +826,18 @@ function breakdown(s){
   if(s.eur)h+=r('Euro ile alınan (ücretin içinde)',fx(s.eur,'EUR'));
   return h+'</table>';
 }
+// Laboratuvar: ziyaretlerdeki laboratuvar tutarı (maliyet) ve laboratuvara toplu ödemeler ayrı tutulur; ikisi aynı paradır, toplanmaz
+function labStats(y,m){
+  const inP=d=>{if(!d)return false;const yy=+d.slice(0,4),mm=+d.slice(5,7)-1;return (y==null||yy===y)&&(m==null||mm===m);};
+  const o={n:0,cost:0,pay:0,borc:0};
+  S.visits.filter(v=>inP(v.tarih)).forEach(v=>{const c=visitCalc(v).labCost;if(c>0){o.n++;o.cost+=c;if(!v.eski&&!v.labOdendi&&(v.tests||[]).length)o.borc+=c;}});
+  S.extPay.filter(e=>e.tip==='lab'&&inP(e.tarih)).forEach(e=>o.pay+=num(e.tutar));
+  o.cost=round2(o.cost);o.pay=round2(o.pay);o.borc=round2(o.borc);return o;
+}
+function labTable(y){
+  const rows=MN.map((n,i)=>({ad:n,...labStats(y,i)})),t=labStats(y,null);
+  return `<table class="tb"><tr><th>Ay</th><th class="r">Ziy.</th><th class="r">Lab maliyeti</th><th class="r">Ödemeler</th></tr>${rows.map(r=>`<tr><td>${r.ad}</td><td class="r">${r.n||'–'}</td><td class="r">${r.cost?money(r.cost):'–'}</td><td class="r">${r.pay?money(r.pay):'–'}</td></tr>`).join('')}<tr class="tot"><td>Toplam</td><td class="r">${t.n}</td><td class="r">${money(t.cost)}</td><td class="r">${money(t.pay)}</td></tr></table>${t.borc?`<div class="muted" style="margin-top:6px">Henüz ödenmemiş laboratuvar borcu: <b class="red">${money(t.borc)}</b></div>`:''}`;
+}
 function nurseStats(y,m){
   const inP=d=>{const yy=+d.slice(0,4),mm=+d.slice(5,7)-1;return (y==null||yy===y)&&(m==null||mm===m);};
   const o={};
@@ -846,6 +861,7 @@ function pFin(){
   h+=`<h2>Aylar (satıra dokun)</h2><div class="card"><table class="tb"><tr><th>Ay</th><th class="r">Ziy.</th><th class="r">Ücret</th><th class="r">Maliyet</th><th class="r">Net kâr</th></tr>${rows.map((r,i)=>`<tr class="click" data-act="monthDetail" data-m="${i}"><td>${MN[i]}</td><td class="r">${r.n}</td><td class="r">${money(r.ucret)}</td><td class="r">${money(r.tmal)}</td><td class="r ${r.net<0?'red':''}"><b>${money(r.net)}</b></td></tr>`).join('')}<tr class="tot"><td>${y}</td><td class="r">${tot.n}</td><td class="r">${money(tot.ucret)}</td><td class="r">${money(tot.tmal)}</td><td class="r ${tot.net<0?'red':'grn'}">${money(tot.net)}</td></tr></table></div>`;
   h+=`<h2>Aylık net kâr</h2><div class="card"><div class="chart">${rows.map((r,i)=>{const ht=Math.round(Math.abs(r.net)/mx*56);return `<div class="col"><div class="up">${r.net>0?`<i style="height:${Math.max(ht,2)}px"></i>`:''}</div><div class="dn">${r.net<0?`<i class="neg" style="height:${Math.max(ht,2)}px"></i>`:''}</div><small>${MS[i]}</small></div>`;}).join('')}</div></div>`;
   h+=`<h2>${y} yıllık özet</h2><div class="card">${breakdown(tot)}</div>`;
+  h+=`<h2>🧪 Laboratuvar giderleri (${y})</h2><div class="card">${labTable(y)}<div class="muted" style="margin-top:6px"><b>Lab maliyeti:</b> ziyaretlerdeki laboratuvar tutarı (tahliller ve not defterinden gelenler). <b>Ödemeler:</b> laboratuvara toplu yaptığın ödemeler. İkisi aynı paradır, toplama.</div></div>`;
   const ns_=nurseStats(y,null);
   h+=`<h2>Hemşire ödemeleri (${y})</h2><div class="card">${ns_.length?`<table class="tb"><tr><th>Hemşire</th><th class="r">Ziyaret</th><th class="r">Ödenen</th></tr>${ns_.map(n=>`<tr><td>${esc(n.ad)}</td><td class="r">${n.n}</td><td class="r">${money(n.t)}</td></tr>`).join('')}</table>`:'<div class="empty">Hemşire ziyareti yok</div>'}</div>`;
   const lb=S.visits.filter(v=>visitCalc(v).labCost>0&&!v.labOdendi).sort((a,b)=>a.tarih.localeCompare(b.tarih));
@@ -2425,6 +2441,7 @@ const A={
   testEdit:d=>testForm(S.tests.find(x=>x.id===d.id)),
   nurseNew:()=>nurseForm(null),
   payNew:d=>payForm(d.tip,null),
+  labYear:d=>{H.push(R);R={page:'fin',year:+d.y};render();},
   nurseToLab:d=>{
     const n=S.nurses.find(x=>x.id===d.id);if(!n)return;const k=nkey(n.ad);
     const vs=S.visits.filter(v=>v.kim===n.id||(v.kim&&v.kim!=='ben'&&!S.nurses.some(z=>z.id===v.kim)&&nkey(v.kimAd||'')===k));
