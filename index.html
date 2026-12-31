@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.4';
+const VERSION='3.5';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -818,7 +818,6 @@ function breakdown(s){
   h+=r('Satın alınan ilaç/malzeme',money(s.alim));
   h+=r('Ödenmemiş laboratuvar borcu',money(s.labBorc));
   if(s.infoHems)h+=r('Hemşirelere ödeme (zaten maliyette)',money(s.infoHems));
-  if(s.infoLab)h+=r('ULTRALAB ödemesi (zaten maliyette)',money(s.infoLab));
   if(s.cek)h+=r('Kendine aktardığın (gider değil)',money(s.cek));
   if(s.usd)h+=r('Dolar ile alınan (ücretin içinde)',fx(s.usd,'USD'));
   if(s.eur)h+=r('Euro ile alınan (ücretin içinde)',fx(s.eur,'EUR'));
