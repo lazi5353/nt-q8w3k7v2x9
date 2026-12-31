@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.6';
+const VERSION='3.7';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -679,10 +679,10 @@ function pLab(){
   h+=`<h2>Test grupları</h2><button class="btn full" data-act="grpNew">+ Yeni grup</button>`;
   h+=S.testGroups.length?S.testGroups.slice().sort(byAd).map(g=>{const ts=grpTests(g);return `<div class="card item" data-act="grpEdit" data-id="${g.id}"><div class="grow"><b>${esc(g.ad)}</b> <span class="badge">${ts.length} test</span><div class="muted">Hastaya ${money(ts.reduce((a,t)=>a+testSale(t),0))} · Laboratuvara ${money(ts.reduce((a,t)=>a+testCost(t),0))}</div><div class="muted">${esc(ts.map(t=>t.ad).join(', ').slice(0,150))}</div></div><div class="muted">›</div></div>`;}).join(''):'<div class="empty">Henüz grup yok. Örnek: Kardiyovasküler → HDL, LDL, Total kolesterol</div>';
   h+=`<h2>Testler</h2><input id="lab_q" placeholder="🔍 Test ara (ad veya kod)" value="${esc(R.lq||'')}" autocomplete="off"><button class="btn gray full" style="margin-top:8px" data-act="testNew">+ Elle test ekle</button><div id="lab_l">${labList(R.lq)}</div>`;
-  {const ys=new Set();S.visits.forEach(v=>{if(v.tarih&&visitCalc(v).labCost>0)ys.add(+v.tarih.slice(0,4));});S.extPay.forEach(e=>{if(e.tip==='lab'&&e.tarih)ys.add(+e.tarih.slice(0,4));});
+  {const ys=new Set();S.visits.forEach(v=>{if(v.tarih&&visitCalc(v).labCost>0)ys.add(+v.tarih.slice(0,4));});
    const L=[...ys].sort((a,b)=>b-a);
-   h+=`<h2>🧪 Laboratuvara yıllara göre</h2><div class="card">${L.length?`<table class="tb"><tr><th>Yıl</th><th class="r">Ziy.</th><th class="r">Lab maliyeti</th><th class="r">Ödemeler</th></tr>${L.map(y=>{const t=labStats(y,null);return `<tr class="click" data-act="labYear" data-y="${y}"><td>${y} ›</td><td class="r">${t.n}</td><td class="r">${money(t.cost)}</td><td class="r">${money(t.pay)}</td></tr>`;}).join('')}</table><div class="muted" style="margin-top:6px">Ay ay görmek için yıla dokun (Maliye sayfasında açılır).</div>`:'<div class="muted">Henüz laboratuvar gideri yok.</div>'}</div>`;}
-  h+=`<h2>ULTRALAB'a geçmiş ödemeler</h2><button class="btn gray full" data-act="payNew" data-tip="lab">+ Ödeme ekle</button>${payList('lab')}`;
+   h+=`<h2>🧪 Laboratuvara yıllara göre</h2><div class="card">${L.length?`<table class="tb"><tr><th>Yıl</th><th class="r">Ziyaret</th><th class="r">Laboratuvar gideri</th></tr>${L.map(y=>{const t=labStats(y,null);return `<tr class="click" data-act="labYear" data-y="${y}"><td>${y} ›</td><td class="r">${t.n}</td><td class="r">${money(t.cost)}</td></tr>`;}).join('')}</table><div class="muted" style="margin-top:6px">Ay ay görmek için yıla dokun (Maliye sayfasında açılır).</div>`:'<div class="muted">Henüz laboratuvar gideri yok.</div>'}</div>`;}
+  h+=`<h2>Laboratuvar gideri (geçmiş ödemeler)</h2><button class="btn gray full" data-act="payNew" data-tip="lab">+ Ödeme ekle</button>${payList('lab')}`;
   return {t:'Laboratuvar',h};
 }
 function testForm(t){
@@ -836,7 +836,7 @@ function labStats(y,m){
 }
 function labTable(y){
   const rows=MN.map((n,i)=>({ad:n,...labStats(y,i)})),t=labStats(y,null);
-  return `<table class="tb"><tr><th>Ay</th><th class="r">Ziy.</th><th class="r">Lab maliyeti</th><th class="r">Ödemeler</th></tr>${rows.map(r=>`<tr><td>${r.ad}</td><td class="r">${r.n||'–'}</td><td class="r">${r.cost?money(r.cost):'–'}</td><td class="r">${r.pay?money(r.pay):'–'}</td></tr>`).join('')}<tr class="tot"><td>Toplam</td><td class="r">${t.n}</td><td class="r">${money(t.cost)}</td><td class="r">${money(t.pay)}</td></tr></table>${t.borc?`<div class="muted" style="margin-top:6px">Henüz ödenmemiş laboratuvar borcu: <b class="red">${money(t.borc)}</b></div>`:''}`;
+  return `<table class="tb"><tr><th>Ay</th><th class="r">Ziyaret</th><th class="r">Laboratuvar gideri</th></tr>${rows.map(r=>`<tr><td>${r.ad}</td><td class="r">${r.n||'–'}</td><td class="r">${r.cost?money(r.cost):'–'}</td></tr>`).join('')}<tr class="tot"><td>Toplam</td><td class="r">${t.n}</td><td class="r">${money(t.cost)}</td></tr></table>${t.borc?`<div class="muted" style="margin-top:6px">Henüz ödenmemiş laboratuvar borcu: <b class="red">${money(t.borc)}</b></div>`:''}`;
 }
 function nurseStats(y,m){
   const inP=d=>{const yy=+d.slice(0,4),mm=+d.slice(5,7)-1;return (y==null||yy===y)&&(m==null||mm===m);};
@@ -861,7 +861,7 @@ function pFin(){
   h+=`<h2>Aylar (satıra dokun)</h2><div class="card"><table class="tb"><tr><th>Ay</th><th class="r">Ziy.</th><th class="r">Ücret</th><th class="r">Maliyet</th><th class="r">Net kâr</th></tr>${rows.map((r,i)=>`<tr class="click" data-act="monthDetail" data-m="${i}"><td>${MN[i]}</td><td class="r">${r.n}</td><td class="r">${money(r.ucret)}</td><td class="r">${money(r.tmal)}</td><td class="r ${r.net<0?'red':''}"><b>${money(r.net)}</b></td></tr>`).join('')}<tr class="tot"><td>${y}</td><td class="r">${tot.n}</td><td class="r">${money(tot.ucret)}</td><td class="r">${money(tot.tmal)}</td><td class="r ${tot.net<0?'red':'grn'}">${money(tot.net)}</td></tr></table></div>`;
   h+=`<h2>Aylık net kâr</h2><div class="card"><div class="chart">${rows.map((r,i)=>{const ht=Math.round(Math.abs(r.net)/mx*56);return `<div class="col"><div class="up">${r.net>0?`<i style="height:${Math.max(ht,2)}px"></i>`:''}</div><div class="dn">${r.net<0?`<i class="neg" style="height:${Math.max(ht,2)}px"></i>`:''}</div><small>${MS[i]}</small></div>`;}).join('')}</div></div>`;
   h+=`<h2>${y} yıllık özet</h2><div class="card">${breakdown(tot)}</div>`;
-  h+=`<h2>🧪 Laboratuvar giderleri (${y})</h2><div class="card">${labTable(y)}<div class="muted" style="margin-top:6px"><b>Lab maliyeti:</b> ziyaretlerdeki laboratuvar tutarı (tahliller ve not defterinden gelenler). <b>Ödemeler:</b> laboratuvara toplu yaptığın ödemeler. İkisi aynı paradır, toplama.</div></div>`;
+  h+=`<h2>🧪 Laboratuvar giderleri (${y})</h2><div class="card">${labTable(y)}<div class="muted" style="margin-top:6px">Tahlil seçtiğin ziyaretler ve not defterinden gelen laboratuvar tutarları.</div></div>`;
   const ns_=nurseStats(y,null);
   h+=`<h2>Hemşire ödemeleri (${y})</h2><div class="card">${ns_.length?`<table class="tb"><tr><th>Hemşire</th><th class="r">Ziyaret</th><th class="r">Ödenen</th></tr>${ns_.map(n=>`<tr><td>${esc(n.ad)}</td><td class="r">${n.n}</td><td class="r">${money(n.t)}</td></tr>`).join('')}</table>`:'<div class="empty">Hemşire ziyareti yok</div>'}</div>`;
   const lb=S.visits.filter(v=>visitCalc(v).labCost>0&&!v.labOdendi).sort((a,b)=>a.tarih.localeCompare(b.tarih));
@@ -897,7 +897,7 @@ function adjForm(a,m){
 function payList(tip,ad){
   const L=S.extPay.filter(e=>e.tip===tip&&(!ad||e.ad===ad)).sort((a,b)=>b.tarih.localeCompare(a.tarih));
   const tot=L.reduce((a,e)=>a+num(e.tutar),0);
-  return `<div class="muted">Toplam: <b>${money(tot)}</b></div>`+(L.length?L.map(e=>`<div class="card item" data-act="payEdit" data-id="${e.id}"><div class="grow"><b>${tip==='hemsire'?esc(e.ad):'ULTRALAB'}</b><div class="muted">${fd(e.tarih)}${e.dahil?' · maliyette zaten var':' · maliyete eklenir'}${e.not?' · '+esc(e.not):''}</div></div><b>${money(e.tutar)}</b></div>`).join(''):'<div class="empty">Kayıt yok</div>');
+  return `<div class="muted">Toplam: <b>${money(tot)}</b></div>`+(L.length?L.map(e=>`<div class="card item" data-act="payEdit" data-id="${e.id}"><div class="grow"><b>${tip==='hemsire'?esc(e.ad):'Laboratuvar gideri'}</b><div class="muted">${fd(e.tarih)}${e.dahil?' · maliyette zaten var':' · maliyete eklenir'}${e.not?' · '+esc(e.not):''}</div></div><b>${money(e.tutar)}</b></div>`).join(''):'<div class="empty">Kayıt yok</div>');
 }
 function payForm(tip,e){
   const f=[{k:'tarih',label:'Tarih',type:'date',value:e?e.tarih:today()}];
@@ -906,7 +906,7 @@ function payForm(tip,e){
   f.push({k:'dahil',label:'Bu ödeme ziyaret maliyetlerinde zaten var mı?',type:'select',options:[['1','Evet, sadece kayıt olarak göster'],['0','Hayır, maliyete ekle']],value:e?(e.dahil?'1':'0'):'1'});
   f.push({k:'not',label:'Not',value:e&&e.not});
   f.push({k:'hesap',label:'Nasıl ödedim?',type:'select',options:accOpts(true),value:e?(e.hesap||''):''});
-  openForm({title:(tip==='hemsire'?'Hemşire ödemesi':'ULTRALAB ödemesi')+(e?' (düzenle)':''),
+  openForm({title:(tip==='hemsire'?'Hemşire ödemesi':'Laboratuvar gideri')+(e?' (düzenle)':''),
     note:'Eski ziyaretleri not defterinden aktardıysan maliyetler zaten içindedir: "Evet" bırak. Ziyaret kaydı olmayan bir ödeme ise "Hayır" seç, aylık maliyete eklenir.',
     fields:f,
     onDelete:e?()=>{if(!confirm('Ödeme silinsin mi?'))return;S.extPay=S.extPay.filter(x=>x.id!==e.id);save();closeModal();render(true);}:null,
@@ -1880,7 +1880,7 @@ function movements(id){
   S.visits.forEach(v=>(v.pays||[]).forEach(p=>{if(p.hesap===id)L.push({tarih:p.tarih,t:num(p.tutar),ad:pname(patient(v.patientId))+(p.doviz?' · '+fx(p.doviz.tutar,p.doviz.cur):''),sub:'Tahsilat · '+((v.hizmetAd||[]).join(', ')||'ziyaret')+(p.tarih!==v.tarih?' ('+fd(v.tarih)+' ziyareti)':''),act:`data-act="go" data-p="patient" data-id="${v.patientId}"`});}));
   S.expenses.forEach(e=>{if(e.hesap===id)L.push({tarih:e.tarih,t:-num(e.tutar),ad:e.kategori,sub:e.aciklama||'',act:`data-act="expEdit" data-id="${e.id}"`});});
   S.purchases.forEach(p=>{if(p.hesap===id)L.push({tarih:p.tarih,t:-num(p.tutar),ad:'Depo alımı',sub:p.ad||'',act:`data-act="purEdit" data-id="${p.id}"`});});
-  S.extPay.forEach(e=>{if(e.hesap===id)L.push({tarih:e.tarih,t:-num(e.tutar),ad:e.tip==='lab'?'ULTRALAB ödemesi':'Hemşire: '+e.ad,sub:e.not||'',act:`data-act="payEdit" data-id="${e.id}"`});});
+  S.extPay.forEach(e=>{if(e.hesap===id)L.push({tarih:e.tarih,t:-num(e.tutar),ad:e.tip==='lab'?'Laboratuvar gideri':'Hemşire: '+e.ad,sub:e.not||'',act:`data-act="payEdit" data-id="${e.id}"`});});
   (S.transfers||[]).forEach(tr=>{
     const f=accById(tr.from),t=accById(tr.to),act=`data-act="trEdit" data-id="${tr.id}"`;
     if(tr.from===id)L.push({tarih:tr.tarih,t:-num(tr.tutar),ad:t&&t.tip==='kisisel'?'👤 Kendime aktardım':'↔ Aktarım → '+(t?t.ad:'?'),sub:tr.not||'',act,tr:1});
@@ -2053,7 +2053,7 @@ function parseStatement(text,hesap){
   });
   return rows;
 }
-const KSPEC=[['__depo','📦 Depo alımı (ilaç/malzeme)'],['__lab','🧪 ULTRALAB ödemesi'],['__skip','🚫 Bu satırı alma']];
+const KSPEC=[['__depo','📦 Depo alımı (ilaç/malzeme)'],['__lab','🧪 Laboratuvar gideri'],['__skip','🚫 Bu satırı alma']];
 function katSelect(r,i){
   const cur=r.kat;
   return `<select data-ci="${i}" style="margin-top:6px;${cur?'':'border-color:var(--red)'}">${cur?'':'<option value="" selected>— Bu ne harcaması? —</option>'}${allCats().map(c=>`<option value="${esc(c)}" ${c===cur?'selected':''}>${esc(c)}</option>`).join('')}${KSPEC.map(k=>`<option value="${k[0]}" ${k[0]===cur?'selected':''}>${k[1]}</option>`).join('')}<option value="__new">+ Yeni kategori...</option></select>`;
@@ -2067,7 +2067,7 @@ function pCardImp(){
     <div class="note"><b>Nasıl yapılır?</b><br>1) Banka uygulamasında kart harcamaları ekranının ekran görüntüsünü al.<br>2) Fotoğraflar'da görüntüyü aç, sağ alttaki <b>metin simgesine</b> (çerçeve içinde çizgiler) dokun.<br>3) <b>Tümünü Kopyala</b>'ya bas. Görmezsen yazıya uzun bas → Tümünü Seç → Kopyala.<br>4) Aşağıdaki kutuya uzun basıp <b>Yapıştır</b> de.<br>Yazıyı iPhone'un kendisi okur, hiçbir yere gönderilmez. Birden fazla ekran görüntüsünü alt alta yapıştırabilirsin.</div>
     <textarea id="ci_text" rows="10" placeholder="Kopyaladığın yazıyı buraya yapıştır..." style="font-size:14px">${esc(CI.text)}</textarea>
     <button class="btn full" style="margin-top:10px" data-act="ciParse">Harcamaları bul</button>
-    ${rules.length?`<h2>Öğrenilen yerler (${rules.length})</h2><div class="muted" style="margin:0 2px 6px">Silmek için dokun.</div><div class="chips">${rules.map((r,i)=>`<button class="chip" data-act="ruleDel" data-i="${i}">${esc(r.k)} → ${esc(r.kat==='__lab'?'ULTRALAB':r.kat==='__depo'?'Depo alımı':r.kat==='__skip'?'alma':r.kat)}</button>`).join('')}</div>`:''}`};
+    ${rules.length?`<h2>Öğrenilen yerler (${rules.length})</h2><div class="muted" style="margin:0 2px 6px">Silmek için dokun.</div><div class="chips">${rules.map((r,i)=>`<button class="chip" data-act="ruleDel" data-i="${i}">${esc(r.k)} → ${esc(r.kat==='__lab'?'Laboratuvar gideri':r.kat==='__depo'?'Depo alımı':r.kat==='__skip'?'alma':r.kat)}</button>`).join('')}</div>`:''}`};
   }
   const rows=CI.rows,sel=rows.filter(r=>r.include),unk=sel.filter(r=>!r.kat).length,tot=sel.filter(r=>r.kat!=='__skip').reduce((s,r)=>s+r.tutar,0);
   let h=`<div class="card sum"><b>${rows.length}</b> satır bulundu, <b>${sel.length}</b> seçili · toplam ${money(tot)}${unk?`<div class="red" style="margin-top:4px"><b>${unk} harcamanın ne olduğunu seçmen gerek.</b></div>`:''}</div>
