@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.7';
+const VERSION='3.8';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -358,6 +358,19 @@ function patForm(p,after){
 /* ============ SAYFALAR ============ */
 function section(title,rows){return rows.length?`<h2>${title}</h2>${rows.join('')}`:'';}
 
+// Ana sayfa: önümüzdeki 7 gündeki doğum günleri ("Tebrik ettim" deyince o yıl için gizlenir)
+function bdayList(){
+  return S.patients.filter(p=>p.dogum&&!p.aramaYok).map(p=>{const bd=daysToBday(p.dogum),yr=addDays(today(),bd).slice(0,4);return {p,bd,yr};})
+    .filter(x=>x.bd<=7&&x.p.tebrik!==x.yr).sort((a,b)=>a.bd-b.bd||pname(a.p).localeCompare(pname(b.p),'tr'));
+}
+function bdayCard(){
+  const L=bdayList();if(!L.length)return '';
+  const td=L.filter(x=>x.bd===0);
+  const row=x=>{const p=x.p,age=ageOf(p.dogum)+(x.bd===0?0:1);
+    return `<div style="padding:8px 0;border-top:1px solid rgba(0,0,0,.08)"><div data-act="go" data-p="patient" data-id="${p.id}"><b>${esc(pname(p))}</b> <span class="badge ${x.bd===0?'red':'org'}">${x.bd===0?'BUGÜN':x.bd===1?'yarın':x.bd+' gün sonra'}</span><div class="muted">${fd(addDays(today(),x.bd))} · ${age} yaşına giriyor</div></div>
+    <div class="btns" style="margin-top:6px">${p.tel?`<button class="btn sm" data-act="gkMsg" data-id="${p.id}">💬 Tebrik mesajı</button><a class="btn sm gray" href="tel:${esc(p.tel)}">📞 Ara</a>`:''}<button class="btn sm gray" data-act="bdayOk" data-id="${p.id}" data-y="${x.yr}">✓ Tebrik ettim</button></div></div>`;};
+  return `<div class="card alert"><b style="font-size:18px">🎂 ${td.length?(td.length===1?'Bugün bir hastanın doğum günü!':'Bugün '+td.length+' hastanın doğum günü!'):'Yaklaşan doğum günleri'}</b><div class="muted" style="margin-bottom:4px">Önümüzdeki 7 gün. Tebrik ettikten sonra "✓ Tebrik ettim"e bas, bu yıl için listeden kalkar.</div>${L.map(row).join('')}</div>`;
+}
 function pHome(){
   const t=today(),y=+t.slice(0,4),m=+t.slice(5,7)-1;
   const st=periodStats(y,m);
@@ -369,6 +382,7 @@ function pHome(){
     if(ls==null)h+=`<div class="card danger"><b>Henüz yedek almadın.</b><div class="muted">Telefon bozulursa veya uygulama silinirse veriler gider.</div><button class="btn sm" style="margin-top:8px" data-act="go" data-p="backup">Yedek al</button></div>`;
     else if(days>=7||S.settings.sinceBackup>=5)h+=`<div class="card alert"><b>Yedek zamanı.</b><div class="muted">Son yedek ${days} gün önce, o zamandan beri ${S.settings.sinceBackup} yeni ziyaret.</div><button class="btn sm" style="margin-top:8px" data-act="go" data-p="backup">Yedek al</button></div>`;
   }
+  h+=bdayCard();
   h+=`<button class="btn full bigbtn" data-act="newVisitPick">+ Yeni ziyaret kaydı</button>`;
   // kalan borç (tüm zamanlar)
   const dl=debtList(),dtot=dl.reduce((a,x)=>a+x.borc,0);
@@ -2441,6 +2455,7 @@ const A={
   testEdit:d=>testForm(S.tests.find(x=>x.id===d.id)),
   nurseNew:()=>nurseForm(null),
   payNew:d=>payForm(d.tip,null),
+  bdayOk:d=>{const p=patient(d.id);if(!p)return;p.tebrik=d.y;save();render(true);toast('🎂 '+pname(p)+' tebrik edildi olarak işaretlendi');},
   labYear:d=>{H.push(R);R={page:'fin',year:+d.y};render();},
   nurseToLab:d=>{
     const n=S.nurses.find(x=>x.id===d.id);if(!n)return;const k=nkey(n.ad);
