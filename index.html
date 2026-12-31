@@ -102,7 +102,7 @@ a.tel{color:var(--p);text-decoration:none;font-weight:600}
 <script>
 'use strict';
 /* ============ Yardımcılar ============ */
-const VERSION='3.3';
+const VERSION='3.4';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -220,7 +220,7 @@ function visitCalc(v){
   if(v.eski||v.elle){const m=num(v.maliyet),u=num(v.ucret);return {itemCost:0,labCost:0,nurseFee:0,eski:v.eski?m:0,elle:v.eski?0:m,maliyet:m,kar:u-m,borc:Math.max(0,round2(u-num(v.odenen)))};}
   const nurse=isNurse(v);
   const itemCost=nurse?0:(v.items||[]).reduce((a,i)=>a+num(i.adet)*num(i.birim),0);
-  const labCost=(v.tests||[]).reduce((a,t)=>a+num(t.maliyet),0);
+  const labCost=(v.tests||[]).reduce((a,t)=>a+num(t.maliyet),0)+num(v.labUcret);
   const nurseFee=nurse?num(v.hemsireUcret):0;
   const maliyet=itemCost+labCost+nurseFee;
   const ucret=num(v.ucret);
@@ -537,6 +537,7 @@ function pVisit(){
   <div class="note" id="v_tl" style="margin-bottom:0">${V.kur?`TL karşılığı: alınan <b>${money(V.ucret)}</b> · ödenen <b>${money(V.odenen)}</b>`:'Kuru yaz veya internetten çek.'}</div>`}
   <label>Ödeme nereye geldi?<select data-v="hesap">${S.accounts.filter(a=>a.tip!=='kisisel'||a.id===V.hesap).map(a=>`<option value="${a.id}" ${a.id===V.hesap?'selected':''}>${esc(accLabel(a))}</option>`).join('')}</select></label>
   ${nurse?`<label>Hemşireye verdiğim ücret (TL)<input data-v="hemsireUcret" inputmode="decimal" value="${esc(ns(V.hemsireUcret))}"></label>`:''}
+  ${V.labUcret?`<label>Laboratuvara ödenen (TL${V.eski?', maliyetin içinde':''})<input data-v="labUcret" inputmode="decimal" value="${esc(ns(V.labUcret))}"></label>`:''}
   ${V.eski?`<label>Maliyet (TL, eski kayıt)<input data-v="maliyet" inputmode="decimal" value="${esc(ns(V.maliyet))}"></label><div class="note">Not defterinden aktarılmış kayıt: maliyet elle yazılır, depodan düşmez.</div>`:`<label class="chk"><input type="checkbox" data-v="elle" ${V.elle?'checked':''}> Maliyeti elle gir (otomatik hesabı geçersiz kıl)</label>${V.elle?`<label>Maliyet (TL)<input data-v="maliyet" inputmode="decimal" value="${esc(ns(V.maliyet))}"></label><div class="note">Depo düşümü yine de yapılır; sadece bu ziyaretin maliyeti senin yazdığın tutar olur.</div>`:''}`}</div>`;
   h+=`<h2>Notlar</h2><div class="card"><label>Hastanın şikâyeti<input data-v="sikayet" value="${esc(V.sikayet)}"></label><label>Ölçümler (tansiyon, ateş, şeker...)<input data-v="olcum" value="${esc(V.olcum)}"></label><label>Kontrol tarihi (plan olarak eklenir)<input type="date" data-v="kontrol" value="${esc(V.kontrol)}"></label><label>Not<textarea data-v="not" rows="2">${esc(V.not)}</textarea></label></div>`;
   h+=`<div class="card sum" id="vsum"></div><div class="row"><button class="btn gray" data-act="back">Vazgeç</button><button class="btn" data-act="v-save">${V.planEdit?'Planı kaydet':'Kaydet'}</button></div>${V.id?'<button class="btn red full" style="margin-top:10px" data-act="v-del">Bu ziyareti sil</button>':''}`;
@@ -947,6 +948,7 @@ function pNurses(){
 }
 function nurseForm(n){
   openForm({title:n?'Hemşireyi düzenle':'Yeni hemşire',fields:[{k:'ad',label:'Ad Soyad',value:n&&n.ad}],
+    note:n?`Bu kayıt aslında laboratuvar ise:<button class="btn gray full" style="margin-top:8px" data-act="nurseToLab" data-id="${n.id}">🧪 Bu bir laboratuvar, hemşire değil</button>`:'',
     onDelete:n?()=>{if(!confirm('Hemşire silinsin mi? Eski ziyaret kayıtları adıyla kalır.'))return;S.nurses=S.nurses.filter(x=>x.id!==n.id);save();closeModal();render(true);}:null,
     onSave:v=>{if(!v.ad){toast('Ad yaz');return false;}if(n)n.ad=v.ad;else S.nurses.push({id:uid(),ad:v.ad});save();render(true);}});
 }
@@ -2218,7 +2220,7 @@ const A={
   visitEdit:d=>{
     const v=S.visits.find(x=>x.id===d.id);if(!v)return;
     V=JSON.parse(JSON.stringify(v));V.ucretAuto=false;V.odenenAuto=false;VQ='';V.tests=V.tests||[];
-    ['ucret','odenen','hemsireUcret','hizmetBedeli','maliyet'].forEach(k=>{V[k]=V[k]?ns(V[k]):'';});
+    ['ucret','odenen','hemsireUcret','hizmetBedeli','maliyet','labUcret'].forEach(k=>{V[k]=V[k]?ns(V[k]):'';});
     if(v.doviz){V.cur=v.doviz.cur;V.ducret=ns(v.doviz.ucret);V.dodenen=ns(v.doviz.odenen);V.kur=ns(v.doviz.kur);V.dodenenAuto=false;}else V.cur='TRY';
     {const ps=v.pays||[];V.hesap=ps.length&&accById(ps[ps.length-1].hesap)?ps[ps.length-1].hesap:defHesap();}
     V.svcN=V.svcN||{};V.elle=!!V.elle&&!V.eski;V.kontrol=V.kontrol||'';V.sikayet=V.sikayet||'';V.olcum=V.olcum||'';V.not=V.not||'';
@@ -2315,6 +2317,7 @@ const A={
       hizmetBedeli:num(V.hizmetBedeli),ucret:num(V.ucret),odenen:num(V.odenen),hemsireUcret:nurse?num(V.hemsireUcret):0,
       labOdendi:!!V.labOdendi,sikayet:V.sikayet,olcum:V.olcum,kontrol:V.kontrol,not:V.not
     };
+    if(num(V.labUcret)>0)v.labUcret=num(V.labUcret);
     if(V.cur&&V.cur!=='TRY'){
       if(!(num(V.kur)>0)){toast('Kur yaz veya internetten çek');return;}
       v.doviz={cur:V.cur,ucret:num(V.ducret),odenen:num(V.dodenen),kur:num(V.kur)};v.ucret=round2(v.doviz.ucret*v.doviz.kur);v.odenen=round2(v.doviz.odenen*v.doviz.kur);
@@ -2423,6 +2426,22 @@ const A={
   testEdit:d=>testForm(S.tests.find(x=>x.id===d.id)),
   nurseNew:()=>nurseForm(null),
   payNew:d=>payForm(d.tip,null),
+  nurseToLab:d=>{
+    const n=S.nurses.find(x=>x.id===d.id);if(!n)return;const k=nkey(n.ad);
+    const vs=S.visits.filter(v=>v.kim===n.id||(v.kim&&v.kim!=='ben'&&!S.nurses.some(z=>z.id===v.kim)&&nkey(v.kimAd||'')===k));
+    const ps=S.extPay.filter(e=>e.tip==='hemsire'&&nkey(e.ad||'')===k);
+    const st=vs.filter(v=>!v.eski&&(v.items||[]).some(i=>num(i.adet)>0));
+    if(!confirm(`"${n.ad}" laboratuvar olarak düzeltilecek:\n\n• ${vs.length} ziyaret "Ben yaptım" olacak; hemşireye yazılan tutar "Laboratuvara ödenen" olacak (maliyet aynı kalır).\n• ${ps.length} geçmiş hemşire ödemesi laboratuvar ödemesi olacak.`+(st.length?`\n• ${st.length} ziyaretteki ilaç/malzeme depodan düşülecek (sen gittiğin için).`:'')+`\n• "${n.ad}" hemşire listesinden çıkacak.\n\nÖnce yedek aldın mı? Devam edilsin mi?`))return;
+    vs.forEach(v=>{
+      const f=num(v.hemsireUcret);
+      v.kim='ben';v.kimAd='';v.hemsireUcret=0;
+      if(f>0)v.labUcret=round2(num(v.labUcret)+f);
+      if(!v.eski)applyStock(v,-1);
+    });
+    ps.forEach(e=>{e.tip='lab';});
+    S.nurses=S.nurses.filter(x=>x.id!==n.id);
+    save();closeModal();render(true);toast(vs.length+' ziyaret ve '+ps.length+' ödeme laboratuvara çevrildi');
+  },
   payEdit:d=>{const e=S.extPay.find(x=>x.id===d.id);if(e)payForm(e.tip,e);},
   adjNew:d=>adjForm(null,+d.m),
   adjEdit:d=>adjForm(S.adj.find(x=>x.id===d.id),0),
